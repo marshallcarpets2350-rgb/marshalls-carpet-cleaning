@@ -9,6 +9,7 @@
 // Same storage pattern as flood photos and work orders: JSON in the settings
 // table (the host filesystem is ephemeral), admin-only, loaded on demand.
 import { deleteSetting, getSetting, setSetting } from "./queries/settings";
+import type { FloodVisitTravel } from "@contracts/rates";
 
 const KEY_PREFIX = "flood_visits:";
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -110,6 +111,19 @@ function cleanVisit(v: unknown): FloodVisit | null {
         kind: p.kind === "meter" || p.kind === "thermal" ? p.kind : ("general" as const),
       })),
     createdAt: typeof o.createdAt === "string" ? o.createdAt : new Date().toISOString(),
+  };
+}
+
+/** What one logged visit contributes to the report charges — travel plus
+ *  the re-extraction flag (bills prices.reextractPerVisit when the suction
+ *  machine pulled more water, 29 Nov 2026 owner call). */
+export function floodVisitTravel(v: FloodVisit): FloodVisitTravel {
+  return {
+    visitedAt: v.visitedAt,
+    travelKm: v.travelKm,
+    travelMinutes: v.travelMinutes,
+    technicians: v.technicians,
+    extractedWater: v.checks.extractedWater,
   };
 }
 

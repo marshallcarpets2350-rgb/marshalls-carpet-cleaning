@@ -12,7 +12,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { trpc } from "@/providers/trpc";
-import { BUSINESS, floodReportCharges, money, type FloodPrices, type FloodVisitTravel } from "@contracts/rates";
+import { BUSINESS, FLOOD_RATES, floodReportCharges, money, type FloodPrices, type FloodVisitTravel } from "@contracts/rates";
 import {
   EMPTY_PROTOCOL,
   FLOOD_PROTOCOL_STAGES,
@@ -821,7 +821,7 @@ const CHECK_ITEMS: { key: keyof FloodVisitLike["checks"]; label: string }[] = [
   { key: "windowsClosed", label: "Windows & doors shut (dehumidifier can work)" },
   { key: "fansRepositioned", label: "Fans moved to the wettest spots" },
   { key: "dehumidifierEmptied", label: "Dehumidifier emptied / drain checked" },
-  { key: "extractedWater", label: "Suction machine — sucked up water again" },
+  { key: "extractedWater", label: `Suction machine — sucked up water again (+$${FLOOD_RATES.reextractPerVisit} re-extraction)` },
   { key: "equipmentCollected", label: "Equipment collected — final visit" },
 ];
 
@@ -1402,6 +1402,7 @@ function ReportForm({
     travelKm: v.travelKm ?? 0,
     travelMinutes: v.travelMinutes ?? 0,
     technicians: v.technicians ?? 1,
+    extractedWater: v.checks?.extractedWater ?? false,
   }));
   const { lines, total } = floodReportCharges(fields, data.prices, visitTravel);
   const dirty = JSON.stringify(fields) !== savedSnapshot;

@@ -367,6 +367,11 @@ export const FLOOD_RATES = {
   // Ours rides on the same job at the standard carpet rate, no second callout.
   returnCleanPerM2: 4, // per m² of soaked carpet cleaned on the return visit
   antimicroPerArea: 33, // floor(39 × 0.85) — anti-microbial treatment, per area
+  // 29 Nov 2026 (owner call: "the use of the suction machine after the
+  // initial visit also gets charged"). Flat fee per return visit where the
+  // machine pulled more water — covers setup, the extraction pass and
+  // pack-down, roughly an hour of extraction work (standard labour is $86).
+  reextractPerVisit: 95,
 };
 
 /** Our flood prices: inspection and antimicrobial track 15% under BFYB's
@@ -391,6 +396,7 @@ export function floodPrices(model?: Pick<BfybModel, "flood" | "extras"> | null) 
     reportFee: FLOOD_RATES.reportFee,
     returnCleanPerM2: FLOOD_RATES.returnCleanPerM2,
     antimicroPerArea: model?.extras?.antimicro ? under(model.extras.antimicro) : FLOOD_RATES.antimicroPerArea,
+    reextractPerVisit: FLOOD_RATES.reextractPerVisit,
   };
 }
 
@@ -428,6 +434,10 @@ export interface FloodVisitTravel {
    *  for the van (29 Nov 2026, Benji: "if it's one operator traveling
    *  there or 2"). */
   technicians?: number;
+  /** Suction machine pulled more water on this visit — bills
+   *  prices.reextractPerVisit (29 Nov 2026, Benji: re-extraction gets
+   *  charged to the total). */
+  extractedWater?: boolean;
 }
 
 export function floodReportCharges(
@@ -516,15 +526,24 @@ export function floodReportCharges(
     const km = Math.max(0, v.travelKm || 0);
     const hours = Math.round((Math.max(0, v.travelMinutes || 0) / 60) * 10) / 10;
     const ops = Math.max(1, Math.round(v.technicians ?? 1));
-    if (km <= 0 && hours <= 0) continue;
     const when = new Date(`${v.visitedAt}T12:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
-    const bits: string[] = [];
-    if (km > 0) bits.push(`${km} km round trip`);
-    if (hours > 0) bits.push(ops > 1 ? `${ops} operators × ${hours}h on the road` : `${hours}h on the road`);
-    lines.push({
-      label: `Return visit travel — ${when} — ${bits.join(" + ")}`,
-      amount: round(km * prices.travelPerKm + hours * ops * prices.travelTechPerHour),
-    });
+    if (km > 0 || hours > 0) {
+      const bits: string[] = [];
+      if (km > 0) bits.push(`${km} km round trip`);
+      if (hours > 0) bits.push(ops > 1 ? `${ops} operators × ${hours}h on the road` : `${hours}h on the road`);
+      lines.push({
+        label: `Return visit travel — ${when} — ${bits.join(" + ")}`,
+        amount: round(km * prices.travelPerKm + hours * ops * prices.travelTechPerHour),
+      });
+    }
+    // Re-extraction on a monitoring visit bills its own flat line — the
+    // "?? FLOOD_RATES" guard covers reports saved before the rate existed.
+    if (v.extractedWater) {
+      lines.push({
+        label: `Water re-extraction — ${when} — suction machine pulled more water on the return visit`,
+        amount: prices.reextractPerVisit ?? FLOOD_RATES.reextractPerVisit,
+      });
+    }
   }
   if (input.adminCharged) {
     lines.push({

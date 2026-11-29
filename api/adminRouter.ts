@@ -42,7 +42,7 @@ import {
   removeWorkOrderDoc as removeWorkOrderDocDb,
 } from "./workOrders";
 import { addFloodPhoto, getFloodPhotos, removeFloodPhoto } from "./floodPhotos";
-import { addFloodVisit, getFloodVisits, removeFloodVisit } from "./floodVisits";
+import { addFloodVisit, floodVisitTravel, getFloodVisits, removeFloodVisit } from "./floodVisits";
 import { getFloodProtocol, saveFloodProtocol } from "./floodProtocol";
 import { floodReportPdfBuffer, type FloodReportData } from "./floodReportPdf";
 import { brandedEmailHtml, EMAIL_CID } from "./emailTemplate";
@@ -1113,7 +1113,7 @@ export const adminRouter = createRouter({
       const prices = floodPrices(await loadBfybModel());
       // Logged visits carry their own travel — fold them into the bill so
       // every drive out shows as its own dated line (29 Nov 2026, Benji).
-      const visits = await getFloodVisits(lead.id);
+      const visits = (await getFloodVisits(lead.id)).map(floodVisitTravel);
       const { lines, total } = floodReportCharges(input, prices, visits);
       if (total <= 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Nothing to charge — add hours, fans or the inspection" });
@@ -1178,7 +1178,7 @@ export const adminRouter = createRouter({
       // Recompute the bill at send time with the report's own saved rates —
       // a visit logged after the last save still bills its travel, so the
       // emailed PDF always matches the visit log (29 Nov 2026, Benji).
-      const { lines, total } = floodReportCharges(report, report.rates, visits);
+      const { lines, total } = floodReportCharges(report, report.rates, visits.map(floodVisitTravel));
       parsed.breakdown = { lines, travelFee: 0, total };
       const visitPhotos = visits.flatMap((v) => {
         const day = new Date(`${v.visitedAt}T12:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
