@@ -1,7 +1,9 @@
 // Step 4 — add-ons. Pre-vacuum and pre-spray are included free in every
 // carpet clean, and stain treatment is priced straight from the customer's
-// stain answers (or bundled into the Restoration Clean) — so the only
-// optional treatment left is the enzyme pre-spray for pet odour and urine.
+// stain answers (or bundled into the Restoration Clean). Optional extras:
+// the full per-room pet odour & urine treatment (includes the enzyme
+// pre-spray, which swaps to an "included" note when it's on), the $39
+// enzyme pre-spray on its own, and per-room carpet protection.
 import { RATES, money } from "@contracts/rates";
 import { StepHeading } from "./ui";
 
@@ -35,11 +37,59 @@ function AddOnCard({
   );
 }
 
+/** Add-on priced per room — toggle plus a room stepper (1–10). */
+function RoomAddOnCard({
+  title, desc, rooms, setRooms, priceFor, priceNote,
+}: {
+  title: string;
+  desc: string;
+  rooms: number;
+  setRooms: (n: number) => void;
+  priceFor: (rooms: number) => number;
+  priceNote: string;
+}) {
+  const selected = rooms > 0;
+  return (
+    <div className={`border-[1.5px] p-5 transition-colors ${selected ? "border-forest bg-mintlight" : "border-charcoal/30 bg-background"}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-bold text-charcoal">{title}</p>
+          <p className="mt-1 text-sm text-charcoal/60">{desc}</p>
+        </div>
+        <p className="shrink-0 text-right">
+          <span className="font-display text-xl font-black text-forest">{selected ? money(priceFor(rooms)) : money(priceFor(1))}</span>
+          <span className="block text-xs font-semibold text-charcoal/60">{priceNote}</span>
+        </p>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          aria-pressed={selected}
+          onClick={() => setRooms(selected ? 0 : 1)}
+          className={`px-3 py-1 text-sm font-bold ${selected ? "bg-forest text-background" : "border-[1.5px] border-forest text-forest"}`}
+        >
+          {selected ? "Added ✓" : `Add it — ${money(priceFor(1))}`}
+        </button>
+        {selected && (
+          <span className="inline-flex items-center gap-2 text-sm font-bold text-charcoal">
+            Rooms:
+            <button type="button" aria-label="One less room" className="h-8 w-8 border-[1.5px] border-charcoal bg-background" onClick={() => setRooms(Math.max(1, rooms - 1))}>−</button>
+            <span className="w-6 text-center">{rooms}</span>
+            <button type="button" aria-label="One more room" className="h-8 w-8 border-[1.5px] border-charcoal bg-background" onClick={() => setRooms(Math.min(10, rooms + 1))}>+</button>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function StepExtras({
   stainPackage, setStainPackage,
   enzymePreSpray, setEnzymePreSpray,
   rugsOnly,
   fabricOnly,
+  petRooms = 0, setPetRooms = () => {},
+  protectionRooms = 0, setProtectionRooms = () => {},
 }: {
   stainPackage: boolean;
   setStainPackage: (v: boolean) => void;
@@ -47,6 +97,10 @@ export function StepExtras({
   setEnzymePreSpray: (v: boolean) => void;
   rugsOnly: boolean;
   fabricOnly?: boolean; // lounge/mattress page — fabric treatments only
+  petRooms?: number; // carpet page — full pet odour & urine treatment, per room
+  setPetRooms?: (n: number) => void;
+  protectionRooms?: number; // carpet page — stain shield, per room
+  setProtectionRooms?: (n: number) => void;
 }) {
   if (rugsOnly) {
     return (
@@ -98,7 +152,7 @@ export function StepExtras({
     <div className="space-y-8">
       <StepHeading
         kicker="Step 4 · Add-ons"
-        title="Included free — and one option"
+        title="Included free — plus pet & protection options"
         sub="Every carpet clean already includes a proper vacuum and a pre-spray — free. Stain treatment is priced from your stain answers, and it's part of a Restoration Clean. Nothing gets added unless you tick it."
       />
 
@@ -109,13 +163,35 @@ export function StepExtras({
       </ul>
 
       <div className="space-y-5">
-        <AddOnCard
-          title="Enzyme pre-spray"
-          price={RATES.extras.enzymePreSpray}
-          priceNote="once per job"
-          desc="Pet wee and smells live deep in the carpet backing — that's why they keep coming back. This enzyme spray breaks down the source instead of covering it with perfume. Worth it if you have pets, or a smell that won't quit. Sprayed on before the main clean."
-          selected={enzymePreSpray}
-          onToggle={() => setEnzymePreSpray(!enzymePreSpray)}
+        <RoomAddOnCard
+          title="Pet odour & urine treatment"
+          desc="Dogs or cats had accidents inside? Wee soaks through to the backing and the smell keeps coming back. This is the full treatment — enzyme flush through the backing plus odour neutraliser, room by room. The enzyme pre-spray below is included in it."
+          rooms={petRooms}
+          setRooms={setPetRooms}
+          priceFor={(n) => RATES.petTreatment.firstRoom + (n - 1) * RATES.petTreatment.extraRoom}
+          priceNote={`first room, then ${money(RATES.petTreatment.extraRoom)}/room`}
+        />
+        {petRooms > 0 ? (
+          <p className="border-[1.5px] border-forest bg-mintlight px-4 py-3 text-sm font-semibold text-forest">
+            ✓ Enzyme pre-spray — included in your pet treatment, no extra charge.
+          </p>
+        ) : (
+          <AddOnCard
+            title="Enzyme pre-spray"
+            price={RATES.extras.enzymePreSpray}
+            priceNote="once per job"
+            desc="Pet wee and smells live deep in the carpet backing — that's why they keep coming back. This enzyme spray breaks down the source instead of covering it with perfume. Worth it if you have pets, or a smell that won't quit. Sprayed on before the main clean."
+            selected={enzymePreSpray}
+            onToggle={() => setEnzymePreSpray(!enzymePreSpray)}
+          />
+        )}
+        <RoomAddOnCard
+          title="Carpet protection — stain shield"
+          desc="An invisible shield sprayed on after the clean. Spills bead up on top instead of soaking in, so the next accident or knocked-over cuppa blots straight out. Handy with pets, kids or renters."
+          rooms={protectionRooms}
+          setRooms={setProtectionRooms}
+          priceFor={(n) => n * RATES.protection.perRoom}
+          priceNote="per room"
         />
       </div>
     </div>

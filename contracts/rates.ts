@@ -44,7 +44,8 @@ export const RATES = {
     reclinerPerSeat: 16,
   },
   mattress: {
-    base: { single: 63, double: 84, queen: 95, king: 116 } as Record<
+    // 29 Nov 2026 (owner call — "build all of it"): queen $95 → $105.
+    base: { single: 63, double: 84, queen: 105, king: 116 } as Record<
       MattressSize,
       number
     >,
@@ -73,6 +74,16 @@ export const RATES = {
     enzymePreSpray: 39, // BFYB anti-microbial treatment $39/job
     preVacuumPerRoom: 10, // BFYB pre-vacuum $17/room — ours is FREE on every clean
   },
+  // 29 Nov 2026 (owner call — "build all of it"): the full pet odour & urine
+  // treatment, per room. His ad-hoc price since 1 Oct 2026 ("carpet pet
+  // spray $150 minimum, each additional room $50"). BFYB sell nothing like
+  // it — their only pet answer is the $39 anti-microbial — so it stays OUT
+  // of the undercut comparison. Selecting it includes the enzyme pre-spray.
+  petTreatment: { firstRoom: 150, extraRoom: 50 },
+  // Carpet protection (stain shield), per room, applied after the clean.
+  // $35/room is a STARTING figure — owner to confirm/adjust in Settings.
+  // BFYB publish no protection product, so it stays out of the comparison.
+  protection: { perRoom: 35 },
   rug: {
     // Rug pick-up & clean service — collected Thu/Fri 3–5pm, back Monday.
     bulkCount: 3, // this many rugs or more…
@@ -681,6 +692,8 @@ export interface Rates {
   };
   stainCauseFee: Record<StainType, number>;
   extras: { stainPackage: number; enzymePreSpray: number; preVacuumPerRoom: number };
+  petTreatment: { firstRoom: number; extraRoom: number };
+  protection: { perRoom: number };
   rug: { bulkCount: number; bulkPercentOff: number };
   rugPrices: Record<RugSize, number>;
   travel: {
@@ -705,6 +718,9 @@ export interface RateOverrides {
   reclinerPerSeat?: number;
   mattressBase?: Partial<Record<MattressSize, number>>;
   stainCauseFee?: Partial<Record<StainType, number>>;
+  petTreatmentFirstRoom?: number;
+  petTreatmentExtraRoom?: number;
+  protectionPerRoom?: number;
   rugPrices?: Partial<Record<RugSize, number>>;
   rugBulkPercentOff?: number;
   travelFreeRadiusKm?: number;
@@ -733,6 +749,8 @@ export const DEFAULT_RATES: Rates = {
   },
   stainCauseFee: { ...RATES.stainCauseFee },
   extras: { ...RATES.extras },
+  petTreatment: { ...RATES.petTreatment },
+  protection: { ...RATES.protection },
   rug: { ...RATES.rug },
   rugPrices: Object.fromEntries(RUG_SIZES.map((x) => [x.id, x.price])) as Record<RugSize, number>,
   travel: { ...RATES.travel, flatByTown: { ...RATES.travel.flatByTown } },
@@ -766,6 +784,11 @@ export function resolveRates(o?: RateOverrides | null): Rates {
     },
     stainCauseFee: { ...d.stainCauseFee, ...o.stainCauseFee },
     extras: d.extras,
+    petTreatment: {
+      firstRoom: o.petTreatmentFirstRoom ?? d.petTreatment.firstRoom,
+      extraRoom: o.petTreatmentExtraRoom ?? d.petTreatment.extraRoom,
+    },
+    protection: { perRoom: o.protectionPerRoom ?? d.protection.perRoom },
     rug: { ...d.rug, bulkPercentOff: o.rugBulkPercentOff ?? d.rug.bulkPercentOff },
     rugPrices: { ...d.rugPrices, ...o.rugPrices },
     travel: {
@@ -1048,6 +1071,8 @@ export interface QuoteInput {
   stainPackage: boolean;
   dirtGum: boolean;
   enzymePreSpray: boolean;
+  petTreatmentRooms?: number; // full pet odour & urine treatment — $150 first room, $50 each extra (includes the enzyme pre-spray)
+  protectionRooms?: number; // carpet protection (stain shield), per room
   stainTypes: StainType[]; // causes ticked in the condition questions — prices stain treatment
   stainsBand?: StainsAnswer; // how many stains — gates our own stain fee; BFYB never auto-adds theirs
   preVacuumRooms: number; // rooms pre-vacuumed FREE with every clean (feeds the time estimate)
@@ -1267,7 +1292,28 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
       amount: 0,
     });
   }
-  if (input.enzymePreSpray) {
+  // Full pet odour & urine treatment (29 Nov 2026, owner call) — per room,
+  // $150 first + $50 each extra. INCLUDES the enzyme pre-spray, so picking
+  // it suppresses the $39 enzyme line below (never charged twice).
+  const petRooms = Math.min(20, Math.max(0, Math.round(input.petTreatmentRooms ?? 0)));
+  if (petRooms > 0 && input.carpetAreaM2 > 0) {
+    lines.push({
+      label: `Pet odour & urine treatment — ${petRooms} room${petRooms > 1 ? "s" : ""}`,
+      detail:
+        "Enzyme flush through the backing plus odour neutraliser — treats the source, not just the surface. Enzyme pre-spray included.",
+      amount: rates.petTreatment.firstRoom + (petRooms - 1) * rates.petTreatment.extraRoom,
+    });
+  }
+  // Carpet protection — stain shield applied after the clean (29 Nov 2026).
+  const protectionRoomCount = Math.min(20, Math.max(0, Math.round(input.protectionRooms ?? 0)));
+  if (protectionRoomCount > 0 && input.carpetAreaM2 > 0) {
+    lines.push({
+      label: `Carpet protection — ${protectionRoomCount} room${protectionRoomCount > 1 ? "s" : ""}`,
+      detail: "Invisible stain shield sprayed on after the clean — spills bead up instead of soaking in",
+      amount: protectionRoomCount * rates.protection.perRoom,
+    });
+  }
+  if (input.enzymePreSpray && petRooms === 0) {
     lines.push({
       label: "Enzyme pre-spray",
       detail: "Treats pet odour & urine in the backing, not just the fibre",

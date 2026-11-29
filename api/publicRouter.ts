@@ -69,6 +69,8 @@ export const quoteInputSchema = z.object({
   stainPackage: z.boolean(),
   dirtGum: z.boolean(),
   enzymePreSpray: z.boolean(),
+  petTreatmentRooms: z.number().int().min(0).max(20).optional(),
+  protectionRooms: z.number().int().min(0).max(20).optional(),
   stainTypes: z
     .array(z.enum(["pet-urine", "food-drink", "mud-traffic", "not-sure"]))
     .default([]),

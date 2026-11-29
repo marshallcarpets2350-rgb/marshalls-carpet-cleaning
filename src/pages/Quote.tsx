@@ -127,6 +127,8 @@ export default function Quote({
 
   // --- step 4: add-ons ---
   const [enzymePreSpray, setEnzymePreSpray] = useState(false);
+  const [petRooms, setPetRooms] = useState(0); // full pet odour & urine treatment, per room
+  const [protectionRooms, setProtectionRooms] = useState(0); // carpet protection, per room
 
   // --- step 5: your schedule ---
   const [whenDate, setWhenDate] = useState<string | null>(null);
@@ -318,6 +320,8 @@ export default function Quote({
       stainPackage: false, // stain treatment is priced from the stain answers now
       dirtGum: false,
       enzymePreSpray,
+      petTreatmentRooms: petRooms,
+      protectionRooms,
       stainTypes: condition.stains === "none" ? [] : condition.stainTypes,
       stainsBand: condition.stains ?? undefined,
       preVacuumRooms: totalRooms, // pre-vacuum is FREE on every clean — kept for the time estimate
@@ -328,7 +332,7 @@ export default function Quote({
       roomCounts: mode === "rooms" ? roomCounts : undefined,
       crossSellApplied: false, // added-service discount removed 8 Nov 2026 — field kept for the input shape
     }),
-    [carpetAreaM2, carpetDirtiness, plan, condition, enzymePreSpray, totalRooms, travel, appliedCode, mode, roomCounts, csLounges, csMattresses],
+    [carpetAreaM2, carpetDirtiness, plan, condition, enzymePreSpray, petRooms, protectionRooms, totalRooms, travel, appliedCode, mode, roomCounts, csLounges, csMattresses],
   );
 
   const breakdown = useMemo(() => computeQuote(quoteInput, rates, bfybModel), [quoteInput, rates, bfybModel]);
@@ -735,6 +739,8 @@ export default function Quote({
                       <StepExtras
                         stainPackage={false} setStainPackage={() => {}}
                         enzymePreSpray={enzymePreSpray} setEnzymePreSpray={setEnzymePreSpray}
+                        petRooms={petRooms} setPetRooms={setPetRooms}
+                        protectionRooms={protectionRooms} setProtectionRooms={setProtectionRooms}
                         rugsOnly={false}
                       />
                     </section>

@@ -2550,6 +2550,9 @@ export default function Admin() {
         reclinerPerSeat: r.lounge.reclinerPerSeat,
         mattressBase: { ...r.mattress.base },
         stainCauseFee: { ...r.stainCauseFee },
+        petTreatmentFirstRoom: r.petTreatment.firstRoom,
+        petTreatmentExtraRoom: r.petTreatment.extraRoom,
+        protectionPerRoom: r.protection.perRoom,
         rugPrices: { ...r.rugPrices },
         rugBulkPercentOff: r.rug.bulkPercentOff,
         travelFreeRadiusKm: r.travel.freeRadiusKm,
@@ -2604,6 +2607,11 @@ export default function Admin() {
           ["Food & drink", money(r.stainCauseFee["food-drink"])],
           ["Mud & heavy traffic", money(r.stainCauseFee["mud-traffic"])],
           ["Not sure what it is", money(r.stainCauseFee["not-sure"])],
+        ]},
+        { title: "Pet treatment & carpet protection", rows: [
+          ["Pet odour & urine — first room", money(r.petTreatment.firstRoom)],
+          ["Pet odour & urine — each extra room", money(r.petTreatment.extraRoom)],
+          ["Carpet protection — per room", money(r.protection.perRoom)],
         ]},
         { title: "Travel", rows: [
           ["Armidale", "Free"],
@@ -2798,6 +2806,24 @@ export default function Admin() {
               <PriceField label="Not sure what it is" value={r.stainCauseFee["not-sure"]}
                 hint={was(DEFAULT_RATES.stainCauseFee["not-sure"], r.stainCauseFee["not-sure"])}
                 onChange={(v) => set((d) => { d.stainCauseFee["not-sure"] = v; })} />
+            </div>
+          </div>
+
+          <div className={card}>
+            <h3 className={h3}>Pet treatment & carpet protection</h3>
+            <p className={sub}>
+              The full pet odour &amp; urine treatment is per room — first room dearer, each extra room cheaper (it includes the enzyme pre-spray). Protection is per room, sprayed on after the clean.
+            </p>
+            <div className={grid}>
+              <PriceField label="Pet treatment — first room" value={r.petTreatment.firstRoom}
+                hint={was(DEFAULT_RATES.petTreatment.firstRoom, r.petTreatment.firstRoom)}
+                onChange={(v) => set((d) => { d.petTreatment.firstRoom = v; })} />
+              <PriceField label="Pet treatment — each extra room" value={r.petTreatment.extraRoom}
+                hint={was(DEFAULT_RATES.petTreatment.extraRoom, r.petTreatment.extraRoom)}
+                onChange={(v) => set((d) => { d.petTreatment.extraRoom = v; })} />
+              <PriceField label="Carpet protection — per room" value={r.protection.perRoom}
+                hint={was(DEFAULT_RATES.protection.perRoom, r.protection.perRoom)}
+                onChange={(v) => set((d) => { d.protection.perRoom = v; })} />
             </div>
           </div>
 
