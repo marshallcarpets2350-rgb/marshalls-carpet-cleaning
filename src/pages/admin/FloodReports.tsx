@@ -13,6 +13,15 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { trpc } from "@/providers/trpc";
 import { BUSINESS, floodReportCharges, money, type FloodPrices, type FloodVisitTravel } from "@contracts/rates";
+import {
+  EMPTY_PROTOCOL,
+  FLOOD_PROTOCOL_STAGES,
+  WATER_CATEGORIES,
+  protocolItemsFor,
+  protocolRemaining,
+  stageComplete,
+  type FloodProtocolState,
+} from "@contracts/floodProtocol";
 
 interface LeadRowLike {
   id: number;
@@ -589,12 +598,135 @@ function FloodPhotos({ id }: { id: number }) {
   );
 }
 
+/** On-site protocol — the tick-off page worked through in person at the
+ *  job (29 Nov 2026, Benji: "things before we start to tick off, things
+ *  after we're done… a page to tick off in person that unlocks the flood
+ *  page further, safety things"). Pick the water category first — dirtier
+ *  water unlocks extra safety items — then each stage unlocks the next.
+ *  Module-level with its own query — the OwingBadge rule. */
+function FloodProtocol({ id }: { id: number }) {
+  const utils = trpc.useUtils();
+  const q = trpc.admin.floodProtocol.useQuery({ id });
+  const [state, setState] = useState<FloodProtocolState | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    if (q.data && state === null) setState(q.data as FloodProtocolState);
+  }, [q.data, state]);
+  const save = trpc.admin.saveFloodProtocol.useMutation({
+    onError: (e) => {
+      setErr(e.message);
+      setState(null);
+      void utils.admin.floodProtocol.invalidate({ id });
+    },
+  });
+  const cur = state ?? EMPTY_PROTOCOL;
+  const cat = cur.waterCategory;
+
+  const push = (next: FloodProtocolState) => {
+    setErr("");
+    setState(next);
+    save.mutate({ id, waterCategory: next.waterCategory, ticks: next.ticks });
+  };
+  const toggle = (key: string) => {
+    const ticks = { ...cur.ticks };
+    if (ticks[key]) delete ticks[key];
+    else ticks[key] = new Date().toISOString();
+    push({ ...cur, ticks });
+  };
+
+  return (
+    <div className="border-[1.5px] border-charcoal bg-creamlight p-4">
+      <p className="font-bold text-charcoal">On-site protocol — tick as you go</p>
+      <p className="mt-0.5 text-xs text-charcoal/60">
+        Worked through in person at the job. Pick the water category — dirtier
+        water unlocks extra safety steps — then each stage unlocks the next.
+        Job can't move to Completed floods till it's all ticked.
+      </p>
+      <div className="mt-3 space-y-1.5">
+        {WATER_CATEGORIES.map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            onClick={() => push({ ...cur, waterCategory: c.value })}
+            className={`flex w-full flex-wrap items-baseline gap-x-2 border-[1.5px] px-3 py-2 text-left text-sm ${
+              cat === c.value ? "border-navy bg-navy text-white" : "border-charcoal bg-background text-charcoal"
+            }`}
+          >
+            <span className="font-bold">{c.label}</span>
+            <span className={`text-xs ${cat === c.value ? "text-white/80" : "text-charcoal/60"}`}>— {c.hint}</span>
+          </button>
+        ))}
+      </div>
+      {cat === null && (
+        <p className="mt-2 text-xs font-semibold text-charcoal/60">Pick the water category to open the checklist.</p>
+      )}
+      {cat !== null && (
+        <div className="mt-4 space-y-3">
+          {FLOOD_PROTOCOL_STAGES.map((stage, si) => {
+            const items = protocolItemsFor(stage, cat);
+            const doneCount = items.filter((i) => cur.ticks[i.key]).length;
+            const unlocked = si === 0 || stageComplete(FLOOD_PROTOCOL_STAGES[si - 1], cat, cur.ticks);
+            if (!unlocked) {
+              return (
+                <div key={stage.key} className="border-[1.5px] border-charcoal/30 bg-background/60 p-3 opacity-70">
+                  <p className="text-sm font-bold text-charcoal/60">🔒 {stage.title}</p>
+                  <p className="mt-0.5 text-xs text-charcoal/50">Unlocks once “{FLOOD_PROTOCOL_STAGES[si - 1].title}” is fully ticked.</p>
+                </div>
+              );
+            }
+            return (
+              <div key={stage.key} className="border-[1.5px] border-charcoal bg-background p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-charcoal">{stage.title}</p>
+                  <span className={`text-xs font-bold ${doneCount === items.length ? "text-[#15803D]" : "text-charcoal/50"}`}>
+                    {doneCount}/{items.length}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-charcoal/60">{stage.blurb}</p>
+                <div className="mt-2 space-y-1.5">
+                  {items.map((item) => {
+                    const ticked = cur.ticks[item.key];
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => toggle(item.key)}
+                        className={`flex w-full items-center gap-2.5 border-[1.5px] px-3 py-2.5 text-left text-sm font-semibold ${
+                          ticked ? "border-[#15803D] bg-[#F0FDF4] text-charcoal" : "border-charcoal bg-background text-charcoal"
+                        }`}
+                      >
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center border-2 text-xs font-black ${
+                            ticked ? "border-[#15803D] bg-[#15803D] text-white" : "border-charcoal/40 text-transparent"
+                          }`}
+                        >
+                          ✓
+                        </span>
+                        <span className={ticked ? "line-through opacity-70" : ""}>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {err && <p className="mt-2 text-xs font-semibold text-destructive">{err}</p>}
+    </div>
+  );
+}
+
 /** Move a flood job between the active list and Completed floods (28 Nov
  *  2026, Benji). Nothing is deleted — it's a stamp on the job, so a
- *  reopened job moves straight back. Module-level, own mutation — the
- *  OwingBadge rule. */
+ *  reopened job moves straight back. Completing is gated on the on-site
+ *  protocol being fully ticked (29 Nov 2026, Benji). Module-level, own
+ *  mutations/queries — the OwingBadge rule. */
 function FloodCompleteButton({ id, completed, onChanged }: { id: number; completed: boolean; onChanged: () => void }) {
   const utils = trpc.useUtils();
+  const protocolQ = trpc.admin.floodProtocol.useQuery({ id });
+  const remaining = protocolRemaining((protocolQ.data as FloodProtocolState | undefined) ?? EMPTY_PROTOCOL);
+  const blocked = !completed && remaining > 0;
   const set = trpc.admin.setFloodComplete.useMutation({
     onSuccess: async () => {
       await utils.admin.listLeads.invalidate();
@@ -602,26 +734,33 @@ function FloodCompleteButton({ id, completed, onChanged }: { id: number; complet
     },
   });
   return (
-    <button
-      type="button"
-      className={`w-full border-[1.5px] border-charcoal px-4 py-2.5 font-bold disabled:cursor-not-allowed disabled:opacity-40 ${
-        completed ? "bg-background text-charcoal" : "bg-[#15803D] text-white"
-      }`}
-      disabled={set.isPending}
-      onClick={() => {
-        if (
-          window.confirm(
-            completed
-              ? "Move this job back to the active flood list?"
-              : "Mark this flood job finished? It moves to Completed floods — the report and visits stay on it.",
-          )
-        ) {
-          set.mutate({ id, complete: !completed });
-        }
-      }}
-    >
-      {set.isPending ? "Moving…" : completed ? "Move back to active floods" : "Job's done — move to Completed floods ✓"}
-    </button>
+    <div>
+      <button
+        type="button"
+        className={`w-full border-[1.5px] border-charcoal px-4 py-2.5 font-bold disabled:cursor-not-allowed disabled:opacity-40 ${
+          completed ? "bg-background text-charcoal" : "bg-[#15803D] text-white"
+        }`}
+        disabled={set.isPending || blocked}
+        onClick={() => {
+          if (
+            window.confirm(
+              completed
+                ? "Move this job back to the active flood list?"
+                : "Mark this flood job finished? It moves to Completed floods — the report and visits stay on it.",
+            )
+          ) {
+            set.mutate({ id, complete: !completed });
+          }
+        }}
+      >
+        {set.isPending ? "Moving…" : completed ? "Move back to active floods" : "Job's done — move to Completed floods ✓"}
+      </button>
+      {blocked && (
+        <p className="mt-1 text-center text-xs font-semibold text-destructive">
+          On-site protocol has {remaining} tick{remaining === 1 ? "" : "s"} left — finish the checklist first.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -1290,6 +1429,7 @@ function ReportForm({
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
         {/* ── the form ── */}
         <div className="space-y-5">
+          <FloodProtocol id={data.lead.id} />
           <div>
             <label htmlFor="fr-paddr" className={labelCls}>Flood property address</label>
             <input

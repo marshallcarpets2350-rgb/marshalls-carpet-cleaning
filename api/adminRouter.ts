@@ -43,6 +43,7 @@ import {
 } from "./workOrders";
 import { addFloodPhoto, getFloodPhotos, removeFloodPhoto } from "./floodPhotos";
 import { addFloodVisit, getFloodVisits, removeFloodVisit } from "./floodVisits";
+import { getFloodProtocol, saveFloodProtocol } from "./floodProtocol";
 import { floodReportPdfBuffer, type FloodReportData } from "./floodReportPdf";
 import { brandedEmailHtml, EMAIL_CID } from "./emailTemplate";
 import { brandLogo } from "./brand";
@@ -1023,6 +1024,32 @@ export const adminRouter = createRouter({
       } catch (e) {
         throw new TRPCError({ code: "BAD_REQUEST", message: e instanceof Error ? e.message : "Couldn't remove that visit" });
       }
+    }),
+
+  // ── On-site flood protocol (29 Nov 2026, Benji) ──────────────────────
+  // The tick-off checklist worked through on the phone at the job: water
+  // category + safety/setup/pack-up items. Whole-blob save — ticks come
+  // fast on site and the server strips unknown keys.
+  floodProtocol: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      return await getFloodProtocol(input.id);
+    }),
+
+  saveFloodProtocol: adminProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        waterCategory: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable(),
+        ticks: z.record(z.string().max(40), z.string().max(40)).max(100),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [row] = await db.select().from(leads).where(eq(leads.id, input.id)).limit(1);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
+      const state = await saveFloodProtocol(input.id, { waterCategory: input.waterCategory, ticks: input.ticks });
+      return { ok: true as const, state };
     }),
 
   // Flood job done — gear collected, boards dry, invoice out (28 Nov 2026,
