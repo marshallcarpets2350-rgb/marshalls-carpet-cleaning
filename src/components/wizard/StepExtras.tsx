@@ -162,10 +162,18 @@ export function StepExtras({
         <li><strong>✓ Stain treatment</strong> — priced from your stain answers, or included free in a Restoration Clean.</li>
       </ul>
 
+      <div className="border-[1.5px] border-charcoal/30 bg-creamlight px-5 py-4">
+        <p className="font-bold text-charcoal">Pet smells — which option do I need?</p>
+        <ul className="mt-2 space-y-1.5 text-sm text-charcoal/70">
+          <li><strong className="text-charcoal">Enzyme pre-spray</strong> — for a mild, general pet smell with no specific accidents. One application over the carpet before the clean.</li>
+          <li><strong className="text-charcoal">Full pet odour &amp; urine treatment</strong> — for urine accidents, or a smell that keeps coming back. Flushed through the backing and neutralised, room by room.</li>
+        </ul>
+      </div>
+
       <div className="space-y-5">
         <RoomAddOnCard
-          title="Pet odour & urine treatment"
-          desc="Dogs or cats had accidents inside? Wee soaks through to the backing and the smell keeps coming back. This is the full treatment — enzyme flush through the backing plus odour neutraliser, room by room. The enzyme pre-spray below is included in it."
+          title="Pet odour & urine treatment — the full fix"
+          desc="For urine accidents and smells that keep coming back. We flush enzyme solution right through the carpet backing — where the urine actually sits — then follow with a professional odour neutraliser, room by room. The enzyme pre-spray below is included."
           rooms={petRooms}
           setRooms={setPetRooms}
           priceFor={(n) => RATES.petTreatment.firstRoom + (n - 1) * RATES.petTreatment.extraRoom}
@@ -177,10 +185,10 @@ export function StepExtras({
           </p>
         ) : (
           <AddOnCard
-            title="Enzyme pre-spray"
+            title="Enzyme pre-spray — for a light pet smell"
             price={RATES.extras.enzymePreSpray}
             priceNote="once per job"
-            desc="Pet wee and smells live deep in the carpet backing — that's why they keep coming back. This enzyme spray breaks down the source instead of covering it with perfume. Worth it if you have pets, or a smell that won't quit. Sprayed on before the main clean."
+            desc="For a mild, general pet smell — no specific accidents. One application over the carpet before the main clean; it breaks down the odour-causing bacteria instead of masking the smell. For urine accidents, choose the full treatment above."
             selected={enzymePreSpray}
             onToggle={() => setEnzymePreSpray(!enzymePreSpray)}
           />
