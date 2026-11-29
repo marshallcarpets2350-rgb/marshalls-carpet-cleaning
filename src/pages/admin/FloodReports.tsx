@@ -10,7 +10,7 @@
  * report PDF. Finished flood jobs move to the "Completed floods" tab via
  * the completion stamp — nothing is deleted, so a reopened job moves back.
  */
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { trpc } from "@/providers/trpc";
 import { BUSINESS, FLOOD_RATES, floodReportCharges, money, type FloodPrices, type FloodVisitTravel } from "@contracts/rates";
 import {
@@ -817,6 +817,8 @@ interface FloodVisitLike {
   readings: VisitReading[];
   notes: string;
   photos: VisitPhoto[];
+  signedBy?: string; // occupant sign-off on the day (29 Nov 2026 late)
+  signatureDataUrl?: string | null;
   createdAt: string;
 }
 
@@ -938,6 +940,14 @@ function VisitCard({ leadId, visit: v, index }: { leadId: number; visit: FloodVi
             </div>
           )}
           {v.notes && <p className="whitespace-pre-wrap">{v.notes}</p>}
+          {(v.signedBy?.trim() || v.signatureDataUrl) && (
+            <div className="flex items-center gap-3 border-[1.5px] border-[#15803D] bg-[#F0FDF4] px-3 py-2">
+              {v.signatureDataUrl && <img src={v.signatureDataUrl} alt="Occupant signature" className="h-9 max-w-28 border-b border-charcoal/30 bg-white object-contain" />}
+              <p className="text-xs font-bold text-[#15803D]">
+                Signed on site{v.signedBy?.trim() ? ` by ${v.signedBy.trim()}` : ""} — prints in the report and on the drying certificate.
+              </p>
+            </div>
+          )}
           {v.photos.length > 0 && (
             <div className="grid grid-cols-3 gap-2">
               {v.photos.map((p, i) => (
@@ -1005,6 +1015,94 @@ async function oneWayTravel(address: string): Promise<{ km: number; minutes: num
   }
 }
 
+/** Finger/stylus signature pad (29 Nov 2026 late, Benji: "tenant sign-off").
+ *  Draws on a DPR-scaled canvas; reports the PNG data URL up on each stroke
+ *  end, null when cleared. Transparent background so it overlays the PDF
+ *  signature line cleanly. */
+function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const drawing = useRef(false);
+  const dirty = useRef(false);
+  const [hasInk, setHasInk] = useState(false);
+
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const dpr = window.devicePixelRatio || 1;
+    c.width = c.clientWidth * dpr;
+    c.height = c.clientHeight * dpr;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    ctx.scale(dpr, dpr);
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#171E27";
+  }, []);
+
+  const pos = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    const r = ref.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    const ctx = ref.current?.getContext("2d");
+    if (!ctx) return;
+    drawing.current = true;
+    ref.current!.setPointerCapture(e.pointerId);
+    const p = pos(e);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+  };
+  const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (!drawing.current) return;
+    const ctx = ref.current?.getContext("2d");
+    if (!ctx) return;
+    const p = pos(e);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+    dirty.current = true;
+  };
+  const up = () => {
+    if (!drawing.current) return;
+    drawing.current = false;
+    if (dirty.current && ref.current) {
+      setHasInk(true);
+      onChange(ref.current.toDataURL("image/png"));
+    }
+  };
+  const clear = () => {
+    const c = ref.current;
+    const ctx = c?.getContext("2d");
+    if (c && ctx) ctx.clearRect(0, 0, c.clientWidth, c.clientHeight);
+    dirty.current = false;
+    setHasInk(false);
+    onChange(null);
+  };
+
+  return (
+    <div>
+      <canvas
+        ref={ref}
+        className="h-28 w-full touch-none border-[1.5px] border-charcoal bg-white"
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        aria-label="Signature pad — sign with finger or stylus"
+      />
+      <div className="mt-1 flex items-center justify-between">
+        <p className="text-[11px] text-charcoal/50">Sign with a finger — it saves with the visit.</p>
+        {hasInk && (
+          <button type="button" className="text-xs font-bold text-destructive underline" onClick={clear}>
+            Clear
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** The "+ New visit" popup (28 Nov 2026, Benji: "hidden till u need it") —
  *  the full day's checks in one form. Saves as a dated visit on the job. */
 function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: number; visitNumber: number; areas: { name: string }[]; address: string; onClose: () => void }) {
@@ -1058,6 +1156,11 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
   );
   const [notes, setNotes] = useState("");
   const [photos, setPhotos] = useState<VisitPhoto[]>([]);
+  // Occupant sign-off — the tenant signs that today's work/readings are
+  // right (29 Nov 2026 late gap audit). Optional, but it's the proof if a
+  // tenant later disputes the readings.
+  const [signedBy, setSignedBy] = useState("");
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
   const [err, setErr] = useState("");
   const [busyPhotos, setBusyPhotos] = useState(false);
   const meterRef = useRef<HTMLInputElement>(null);
@@ -1119,6 +1222,8 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
       checks,
       readings: cleanReadings,
       notes: notes.trim(),
+      signedBy: signedBy.trim(),
+      signatureDataUrl,
       photos,
     });
   };
@@ -1331,6 +1436,25 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
           <textarea id="nv-notes" className={`${inputCls} min-h-16`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Boards still wet in the hallway — fans rotated onto it, re-check Thursday…" />
         </div>
 
+        <div className="mt-4 border-[1.5px] border-charcoal bg-creamlight p-3">
+          <label htmlFor="nv-signedby" className={labelCls}>Occupant sign-off (optional)</label>
+          <p className="mb-2 text-[11px] text-charcoal/50">
+            Ask the tenant to sign that today's work and readings are right — it's your proof if the readings are ever disputed. Prints in the report and on the drying certificate.
+          </p>
+          <input
+            id="nv-signedby"
+            type="text"
+            className={inputCls}
+            value={signedBy}
+            onChange={(e) => setSignedBy(e.target.value)}
+            placeholder="Occupant's name — e.g. Sarah Tennant"
+            maxLength={120}
+          />
+          <div className="mt-2">
+            <SignaturePad onChange={setSignatureDataUrl} />
+          </div>
+        </div>
+
         {err && <p className="mt-3 text-sm font-semibold text-destructive">{err}</p>}
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button type="button" className="btn-pill disabled:cursor-not-allowed disabled:opacity-40" disabled={!valid} onClick={save}>
@@ -1417,6 +1541,7 @@ function ReportForm({
     extractedWater: v.checks?.extractedWater ?? false,
   }));
   const { lines, total } = floodReportCharges(fields, data.prices, visitTravel);
+  const visitCount = (visitsQ.data ?? []).length;
   const dirty = JSON.stringify(fields) !== savedSnapshot;
   const hasSaved = savedSnapshot !== null;
 
@@ -1430,6 +1555,7 @@ function ReportForm({
     onSuccess: () => utils.admin.floodReportData.invalidate({ id: data.lead.id }),
   });
   const plan = trpc.admin.sendFloodPlan.useMutation();
+  const cert = trpc.admin.emailDryingCertificate.useMutation();
   const invoice = trpc.admin.sendInvoice.useMutation();
 
   const num = (v: number) => (Number.isFinite(v) ? v : 0);
@@ -1752,6 +1878,17 @@ function ReportForm({
             </button>
             {plan.isSuccess && <p className="mt-2 text-xs font-semibold text-[#15803D]">Drying plan sent to {plan.data.emailedTo}.</p>}
             {plan.isError && <p className="mt-2 text-xs font-semibold text-destructive">{plan.error.message}</p>}
+            <button
+              type="button"
+              className="mt-3 w-full border-[1.5px] border-[#15803D] bg-[#F0FDF4] px-4 py-2.5 font-bold text-[#15803D] disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={!data.lead.email || visitCount === 0 || cert.isPending}
+              title={!data.lead.email ? "No customer email on this job" : visitCount === 0 ? "Log a visit first — the certificate needs the drying record" : "Emails the one-page verified-dry certificate — final readings, drying period, sign-offs"}
+              onClick={() => cert.mutate({ id: data.lead.id })}
+            >
+              {cert.isPending ? "Sending…" : "Email drying certificate"}
+            </button>
+            {cert.isSuccess && <p className="mt-2 text-xs font-semibold text-[#15803D]">Drying certificate sent to {cert.data.emailedTo}.</p>}
+            {cert.isError && <p className="mt-2 text-xs font-semibold text-destructive">{cert.error.message}</p>}
             <button
               type="button"
               className="mt-3 w-full border-[1.5px] border-charcoal bg-charcoal px-4 py-2.5 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"

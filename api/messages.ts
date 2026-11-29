@@ -1027,6 +1027,25 @@ ${BUSINESS.phone} · ${BUSINESS.email}`,
   };
 }
 
+/** The "verified dry" certificate email (29 Nov 2026 late gap audit) —
+ *  goes out once drying's confirmed, with the one-page certificate PDF. */
+export function dryingCertificateEmail(lead: LeadRow): { subject: string; text: string } {
+  const ref = bookingReference(lead);
+  return {
+    subject: `Drying certificate for ${lead.address || "the property"} — ${BUSINESS.name} (${ref})`,
+    text: `Hi ${firstName(lead.name)},
+
+Good news — the drying at ${lead.address || "the property"} is confirmed complete. Attached is your drying certificate (${ref}): the final moisture readings for each area, all in the normal dry range.
+
+Keep it with your records — your insurer or property manager may ask for it. The full job report with the visit-by-visit log is available any time if you need another copy.
+
+Thanks for your patience while the gear ran — we know it's not quiet living.
+
+— ${BUSINESS.name}
+${BUSINESS.phone} · ${BUSINESS.email}`,
+  };
+}
+
 /** The tenant/agent "drying plan" message (29 Nov 2026 late gap audit) —
  *  sent once the gear's on site so everyone knows the rules: gear stays
  *  ON, wet rooms are off-limits, we're coming back. CAT 2/3 adds the

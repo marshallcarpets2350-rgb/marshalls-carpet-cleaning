@@ -82,6 +82,20 @@ function safe(text: string): string {
   return text.replace(/→/g, "->").replace(/[←↑↓]/g, "-").replace(/[^\x20-\x7E\u0080-\u00FF\u2018\u2019\u201C\u201D\u2013\u2014\u2026]/g, " ");
 }
 
+/** The visit signature-pad PNG, decoded for doc.image (null when absent or
+ *  malformed — the visit line still prints without it). */
+function signatureBuffer(dataUrl: string | null | undefined): Buffer | null {
+  if (!dataUrl) return null;
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl);
+  if (!m) return null;
+  try {
+    const buf = Buffer.from(m[1].replace(/\s/g, ""), "base64");
+    return buf.length > 0 ? buf : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function floodReportPdfBuffer(
   lead: Pick<LeadRow, "id" | "name" | "address" | "suburb" | "phone" | "email">,
   flood: FloodRequest | null,
@@ -292,6 +306,23 @@ export async function floodReportPdfBuffer(
           doc.font("Helvetica").fontSize(9).fillColor(BRAND.grey)
             .text(`${v.photos.length} photo${v.photos.length > 1 ? "s" : ""} from this visit — see photo pages at the end.`, MARGIN + 12, y, { width: CONTENT_W - 24 });
           y = doc.y + 4;
+        }
+        // Occupant sign-off on the day — the signature-pad PNG prints next
+        // to the name so the assessor sees the tenant agreed (29 Nov 2026
+        // late gap audit).
+        if (v.signedBy?.trim() || v.signatureDataUrl) {
+          if (y > PAGE_H - 110) { doc.addPage(); y = MARGIN; }
+          const sig = signatureBuffer(v.signatureDataUrl);
+          if (sig) {
+            try { doc.image(sig, MARGIN + 12, y, { fit: [110, 30], align: "left" }); } catch { /* bad PNG — name line still prints */ }
+            doc.font("Helvetica").fontSize(9.5).fillColor(BRAND.charcoal)
+              .text(safe(`Signed on site: ${v.signedBy.trim() || "occupant"}`), MARGIN + 130, y + 10, { width: CONTENT_W - 142 });
+            y += 38;
+          } else {
+            doc.font("Helvetica").fontSize(9.5).fillColor(BRAND.charcoal)
+              .text(safe(`Signed on site: ${v.signedBy.trim()}`), MARGIN + 12, y, { width: CONTENT_W - 24 });
+            y = doc.y + 4;
+          }
         }
         y += 10;
       });

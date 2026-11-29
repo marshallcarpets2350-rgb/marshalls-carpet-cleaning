@@ -56,11 +56,28 @@ export interface FloodVisit {
   readings: FloodVisitReading[];
   notes: string;
   photos: FloodVisitPhoto[];
+  // Occupant sign-off on the day (29 Nov 2026 late gap audit, Benji: "tenant
+  // sign-off") — the tenant signs the phone that today's work and readings
+  // are right. Prints in the drying log and on the drying certificate.
+  signedBy: string;
+  signatureDataUrl: string | null; // small PNG from the signature pad
   createdAt: string;
 }
 
 function keyFor(leadId: number): string {
   return `${KEY_PREFIX}${leadId}`;
+}
+
+/** Signature pad output — PNG only, and small (it's a scribble, not a photo;
+ *  300 KB is generous). Anything else gets dropped rather than rejected so a
+ *  visit never fails to save over the signature. */
+function cleanSignature(dataUrl: unknown): string | null {
+  if (typeof dataUrl !== "string") return null;
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl.trim());
+  if (!m) return null;
+  const bytes = Buffer.from(m[2].replace(/\s/g, ""), "base64").length;
+  if (bytes === 0 || bytes > 300_000) return null;
+  return dataUrl.trim();
 }
 
 /** Photos only (JPEG/PNG) — the report PDF embeds them, so no PDFs here. */
@@ -103,6 +120,8 @@ function cleanVisit(v: unknown): FloodVisit | null {
       .map((r) => ({ location: r.location.slice(0, 120), percent: Math.max(0, Math.min(100, Number(r.percent) || 0)) }))
       .slice(0, 24),
     notes: typeof o.notes === "string" ? o.notes.slice(0, 2000) : "",
+    signedBy: typeof o.signedBy === "string" ? o.signedBy.slice(0, 120) : "",
+    signatureDataUrl: cleanSignature(o.signatureDataUrl),
     photos: (Array.isArray(o.photos) ? o.photos : [])
       .filter((p): p is FloodVisitPhoto => Boolean(p) && typeof p.fileName === "string" && typeof p.dataUrl === "string")
       .map((p) => ({

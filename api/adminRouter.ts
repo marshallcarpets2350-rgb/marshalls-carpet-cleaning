@@ -30,6 +30,7 @@ import {
   rugPickedUpSms,
   floodReportEmail,
   floodPlanEmail,
+  dryingCertificateEmail,
   winbackEmail,
   winbackEmailHtml,
   winbackSms,
@@ -46,6 +47,7 @@ import { addFloodPhoto, getFloodPhotos, removeFloodPhoto } from "./floodPhotos";
 import { addFloodVisit, floodVisitTravel, getFloodVisits, removeFloodVisit } from "./floodVisits";
 import { getFloodProtocol, saveFloodProtocol } from "./floodProtocol";
 import { floodReportPdfBuffer, type FloodReportData } from "./floodReportPdf";
+import { dryingCertificatePdfBuffer } from "./dryingCertificatePdf";
 import { brandedEmailHtml, EMAIL_CID } from "./emailTemplate";
 import { brandLogo } from "./brand";
 
@@ -988,6 +990,10 @@ export const adminRouter = createRouter({
           .array(z.object({ location: z.string().trim().min(1).max(120), percent: z.number().min(0).max(100) }))
           .max(24),
         notes: z.string().trim().max(2000),
+        // Occupant sign-off on the day — name + the signature-pad PNG
+        // (29 Nov 2026 late gap audit).
+        signedBy: z.string().trim().max(120).optional(),
+        signatureDataUrl: z.string().max(500_000).nullable().optional(),
         photos: z
           .array(
             z.object({
@@ -1011,6 +1017,8 @@ export const adminRouter = createRouter({
           travelKm: visit.travelKm ?? 0,
           travelMinutes: visit.travelMinutes ?? 0,
           technicians: visit.technicians ?? 1,
+          signedBy: visit.signedBy ?? "",
+          signatureDataUrl: visit.signatureDataUrl ?? null,
         });
         return { ok: true as const, count: visits.length };
       } catch (e) {
@@ -1256,6 +1264,39 @@ export const adminRouter = createRouter({
         .filter((e) => e.includes("@") && e.toLowerCase() !== lead.email!.toLowerCase());
       const to = [lead.email!, ...ccList].join(", ");
       await sendMail(smtp, to, em.subject, em.text, [
+        { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
+      ], brandedEmailHtml(em.text));
+      return { ok: true as const, emailedTo: to };
+    }),
+
+  /** Email the one-page "verified dry" certificate (29 Nov 2026 late gap
+   *  audit) — needs at least one logged visit so there are readings and a
+   *  drying period to certify. Goes to the customer plus any report CCs. */
+  emailDryingCertificate: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [lead] = await db.select().from(leads).where(eq(leads.id, input.id)).limit(1);
+      if (!lead) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
+      if (!lead.email) throw new TRPCError({ code: "BAD_REQUEST", message: "No email on this job — add one first" });
+      let parsed: Record<string, unknown> = {};
+      try { parsed = JSON.parse(lead.quoteJson); } catch { /* fall through */ }
+      const report = (parsed.floodReport as FloodReportData | undefined) ?? null;
+      const visits = await getFloodVisits(lead.id);
+      if (visits.length === 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Log a visit first — the certificate needs the drying record" });
+      const protocol = await getFloodProtocol(lead.id);
+      const smtp = await loadSmtpConfig();
+      if (!smtp) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Gmail settings aren't saved yet" });
+      const pdf = await dryingCertificatePdfBuffer(lead, report, visits, protocol);
+      const em = dryingCertificateEmail(lead as never);
+      const ref = bookingReference(lead as never);
+      const ccList = (report?.ccEmails ?? "")
+        .split(",")
+        .map((e) => e.trim())
+        .filter((e) => e.includes("@") && e.toLowerCase() !== lead.email!.toLowerCase());
+      const to = [lead.email!, ...ccList].join(", ");
+      await sendMail(smtp, to, em.subject, em.text, [
+        { filename: `Drying-Certificate-${ref}.pdf`, content: pdf, contentType: "application/pdf" },
         { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
       ], brandedEmailHtml(em.text));
       return { ok: true as const, emailedTo: to };
