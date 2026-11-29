@@ -64,6 +64,48 @@ function ServiceDots({ kinds }: { kinds: ServiceKind[] }) {
     </span>
   );
 }
+/** Flood jobs stamp `floodCompletedAt` on the quote JSON (Flood reports →
+ *  Mark complete) instead of the regular finishedAt — the money tabs
+ *  (Awaiting payment, Finished jobs) key off either stamp. */
+function floodStampOf(quoteJson: string): string | null {
+  try {
+    return (JSON.parse(quoteJson) as { floodCompletedAt?: string }).floodCompletedAt ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The day the flood job was attended, from the saved report. */
+function floodAttendedOf(quoteJson: string): string | null {
+  try {
+    const a = (JSON.parse(quoteJson) as { floodReport?: { attendedAt?: string } }).floodReport?.attendedAt;
+    return a && /^\d{4}-\d{2}-\d{2}$/.test(a) ? a : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One-line "what was it" for a flood lead — cause + rooms from the
+ *  emergency form. */
+function floodWhatOf(quoteJson: string): string {
+  try {
+    const q = JSON.parse(quoteJson) as { flood?: { cause?: string; rooms?: string } };
+    const bits = [q.flood?.cause, q.flood?.rooms].map((s) => (s ?? "").trim()).filter(Boolean);
+    return bits.length ? `Flood — ${bits.join(" · ")}` : "Flood restoration";
+  } catch {
+    return "Flood restoration";
+  }
+}
+
+/** Bright red FLOOD tag — red is deliberately unused by the service dots
+ *  (yellow rugs / blue carpets / green lounges) so flood jobs pop. */
+function FloodBadge() {
+  return (
+    <span className="ml-1.5 inline-block -translate-y-[1px] bg-[#DC2626] px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-white ring-1 ring-[#DC2626]">
+      🌊 Flood
+    </span>
+  );
+}
 // Red count badge on the "Awaiting payment" nav tab. Deliberately a
 // MODULE-LEVEL component with its own query subscription: if the Admin
 // parent subscribed to listLeads, every leads update would re-render Admin —
@@ -73,7 +115,7 @@ function ServiceDots({ kinds }: { kinds: ServiceKind[] }) {
 function OwingBadge() {
   const leads = trpc.admin.listLeads.useQuery();
   const count = (leads.data ?? []).filter(
-    (r) => r.finishedAt && !r.paidOnline && !r.paidOfflineAt,
+    (r) => (r.finishedAt || floodStampOf(r.quoteJson)) && !r.paidOnline && !r.paidOfflineAt,
   ).length;
   if (!count) return null;
   return (
@@ -2883,7 +2925,7 @@ export default function Admin() {
 
     if (leads.isPending) return <p>Loading…</p>;
     const rows = (leads.data ?? []).filter(
-      (r) => r.finishedAt && !r.paidOnline && !r.paidOfflineAt,
+      (r) => (r.finishedAt || floodStampOf(r.quoteJson)) && !r.paidOnline && !r.paidOfflineAt,
     );
     type Row = (typeof rows)[number];
 
@@ -2896,14 +2938,18 @@ export default function Admin() {
       });
     const jobDateOf = (r: Row) =>
       parseBooking(r.bookingJson)?.preferredDate ??
+      floodAttendedOf(r.quoteJson) ??
       new Date(r.createdAt).toLocaleDateString("en-CA");
     // Due date (5-day terms). Work-order invoices and converted quotes have
     // no booking date — 5 days from when the job was finished/invoiced, not
     // from when the quote was typed (a quote can sit for weeks, 17 Nov 2026).
+    // A job counts as done on finishedAt, or the flood-completion stamp for
+    // flood jobs (they never get the regular tick-off).
+    const doneAtOf = (r: Row) => r.finishedAt ?? floodStampOf(r.quoteJson) ?? r.createdAt;
     const dueIsoOf = (r: Row): string | null => {
       const b = parseBooking(r.bookingJson);
       if (b?.preferredDate) return paymentDueDay(b);
-      const d = new Date(r.finishedAt ?? r.createdAt);
+      const d = new Date(doneAtOf(r));
       d.setDate(d.getDate() + 5);
       return d.toLocaleDateString("en-CA");
     };
@@ -2919,10 +2965,10 @@ export default function Admin() {
     const sorted = rows.slice().sort((a, b) => {
       const da = daysLeft(a);
       const db = daysLeft(b);
-      if (da === null && db === null) return +new Date(a.finishedAt!) - +new Date(b.finishedAt!);
+      if (da === null && db === null) return +new Date(doneAtOf(a)) - +new Date(doneAtOf(b));
       if (da === null) return 1;
       if (db === null) return -1;
-      return da - db || +new Date(a.finishedAt!) - +new Date(b.finishedAt!);
+      return da - db || +new Date(doneAtOf(a)) - +new Date(doneAtOf(b));
     });
     const stillToComeIn = rows.reduce((sum, r) => sum + r.total, 0);
 
@@ -2956,7 +3002,10 @@ export default function Admin() {
               const days = daysLeft(r);
               const overdue = days !== null && days < 0;
               const ref = `MCC-${String(r.id).padStart(4, "0")}`;
-              const what = (quote?.breakdown?.lines ?? []).map((l) => l.label).join(", ");
+              const floodStamp = floodStampOf(r.quoteJson);
+              const what = floodStamp
+                ? floodWhatOf(r.quoteJson)
+                : (quote?.breakdown?.lines ?? []).map((l) => l.label).join(", ");
               // Suburb only gets appended when the address doesn't already
               // include it (Google-style addresses end with it anyway).
               const addr = (r.address ?? "").trim();
@@ -2980,11 +3029,12 @@ export default function Admin() {
                         ? `Chose pay-now but the card hasn't gone through — chase ${money(r.total)} or mark paid if they've settled another way.`
                         : `Watch for ${money(r.total)} — reference ${ref}.`;
               return (
-                <li key={r.id} className={`border-[1.5px] bg-background p-4 ${overdue ? "border-[#B91C1C]" : "border-charcoal"}`}>
+                <li key={r.id} className={`p-4 ${overdue ? "border-[1.5px] border-[#B91C1C] bg-background" : floodStamp ? "border-[2.5px] border-[#DC2626] bg-[#FEF2F2]" : "border-[1.5px] border-charcoal bg-background"}`}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <span>
                       <span className="font-bold text-charcoal">
                         <ServiceDots kinds={serviceKinds(quote?.input ?? null)} /> {r.name}
+                        {floodStamp && <FloodBadge />}
                         <span className="font-normal text-charcoal/60"> — job done {dateLabel(jobDateOf(r))}</span>
                       </span>
                       <span className="block text-sm text-charcoal/60">
@@ -3066,8 +3116,9 @@ export default function Admin() {
     );
   }
 
-  /** Finished jobs tab — cleans by default, completed flood jobs tucked
-   * behind a pill toggle so they're out of the way till you need them. */
+  /** Finished jobs tab — cleans by default (paid flood jobs show here too,
+   *  red-bordered with a FLOOD tag), with the full flood archive behind the
+   *  pill toggle. */
   function FinishedWithFloods() {
     const [showFloods, setShowFloods] = useState(false);
     return (
@@ -3109,17 +3160,22 @@ export default function Admin() {
     // Finished = done AND paid. Finished-but-unpaid jobs live on the
     // "Awaiting payment" tab until the money lands.
     const rows = (leads.data ?? []).filter(
-      (r) => r.finishedAt && (r.paidOnline || r.paidOfflineAt),
+      (r) => (r.finishedAt || floodStampOf(r.quoteJson)) && (r.paidOnline || r.paidOfflineAt),
     );
     type Row = (typeof rows)[number];
 
     const jobDateOf = (r: Row) =>
       parseBooking(r.bookingJson)?.preferredDate ??
+      floodAttendedOf(r.quoteJson) ??
       new Date(r.createdAt).toLocaleDateString("en-CA");
     // Newest ticked-off first — this is the permanent record of done work.
     const sorted = rows
       .slice()
-      .sort((a, b) => +new Date(b.finishedAt!) - +new Date(a.finishedAt!) || b.id - a.id);
+      .sort(
+        (a, b) =>
+          +new Date(b.finishedAt ?? floodStampOf(b.quoteJson)!) -
+            +new Date(a.finishedAt ?? floodStampOf(a.quoteJson)!) || b.id - a.id,
+      );
     const needle = q.trim().toLowerCase();
     const filtered = needle
       ? sorted.filter((r) =>
@@ -3162,7 +3218,9 @@ export default function Admin() {
                     phone: r.phone,
                     email: r.email,
                     address: [r.address, r.suburb].filter(Boolean).join(", "),
-                    job: (quote?.breakdown?.lines ?? []).map((l) => l.label).join("; "),
+                    job: floodStampOf(r.quoteJson)
+                      ? floodWhatOf(r.quoteJson)
+                      : (quote?.breakdown?.lines ?? []).map((l) => l.label).join("; "),
                     travelFee: r.travelFee,
                     total: r.total,
                     status: r.status,
@@ -3201,6 +3259,7 @@ export default function Admin() {
             {filtered.map((r) => {
               const quote = safeParse(r.quoteJson);
               const booking = parseBooking(r.bookingJson);
+              const floodStamp = floodStampOf(r.quoteJson);
               // Suburb only gets appended when the address doesn't already
               // include it (Google-style addresses end with it anyway).
               const addr = (r.address ?? "").trim();
@@ -3210,9 +3269,11 @@ export default function Admin() {
                   ? `${addr}, ${sub}`
                   : addr
                 : sub;
-              const what = (quote?.breakdown?.lines ?? []).map((l) => l.label).join(", ");
+              const what = floodStamp
+                ? floodWhatOf(r.quoteJson)
+                : (quote?.breakdown?.lines ?? []).map((l) => l.label).join(", ");
               return (
-                <li key={r.id} className="border-[1.5px] border-charcoal bg-background">
+                <li key={r.id} className={floodStamp ? "border-[2.5px] border-[#DC2626] bg-[#FEF2F2]" : "border-[1.5px] border-charcoal bg-background"}>
                   <button
                     type="button"
                     className="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left hover:bg-mintlight/50"
@@ -3222,12 +3283,16 @@ export default function Admin() {
                     <span>
                       <span className="font-bold text-charcoal">
                         <ServiceDots kinds={serviceKinds(quote?.input ?? null)} /> {dateLabel(jobDateOf(r))} — {r.name}
+                        {floodStamp && <FloodBadge />}
                       </span>
                       <span className="block text-sm text-charcoal/60">
                         {booking?.town || r.suburb || "Location n/a"}
                         {what ? ` · ${what}` : ""}
-                        {r.finishedAt &&
-                          ` · ticked off ${new Date(r.finishedAt).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" })}`}
+                        {r.finishedAt
+                          ? ` · ticked off ${new Date(r.finishedAt).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" })}`
+                          : floodStamp
+                            ? ` · flood completed ${new Date(floodStamp).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" })}`
+                            : ""}
                       </span>
                       {where && (
                         <span className="block text-sm text-charcoal/60">📍 {where}</span>
@@ -3268,6 +3333,13 @@ export default function Admin() {
                             {" · "}
                             <strong>Ticked off:</strong>{" "}
                             {new Date(r.finishedAt).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" })}
+                          </>
+                        )}
+                        {!r.finishedAt && floodStamp && (
+                          <>
+                            {" · "}
+                            <strong>Flood completed:</strong>{" "}
+                            {new Date(floodStamp).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" })}
                           </>
                         )}
                       </p>
