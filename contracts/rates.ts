@@ -1790,6 +1790,11 @@ export interface BookingDetails {
   payment: PaymentChoice | null;
   preferredDate: string | null; // yyyy-mm-dd, null = "call me to arrange"
   preferredSlot: number | null; // index into TIME_SLOTS; null for rug pickups
+  /** Display-only nudge: minutes past the slot start the job actually begins
+   *  (owner-squeezed bookings, e.g. 30 = on the half hour). The calendar
+   *  still blocks the whole hourly slot — this only moves the run-sheet and
+   *  job-window times. */
+  startOffsetMinutes?: number | null;
   confirmBy: ConfirmBy;
   notes: string;
   town: string; // suburb/town from the address — drives travel-time spacing
@@ -2050,9 +2055,10 @@ export function driveBetween(
 
 /** Minimum breathing room between any two jobs on a day, even same-town
  *  (cross-town drive, a job running over, packing the van properly). Owner
- *  call 9 Nov 2026: 20 minutes. The calendar works in whole hourly slots,
- *  so any value 1–60 lands as one spare slot between bookings. */
-export const BETWEEN_JOBS_MINUTES = 20;
+ *  call 29 Nov 2026: 10 minutes ("squeeze the jobs together… just 10
+ *  minutes", was 20). The calendar works in whole hourly slots, so any
+ *  value 1–60 lands as one spare slot between bookings. */
+export const BETWEEN_JOBS_MINUTES = 10;
 
 /** Towns this far out are morning-only — the afternoon stays free for the
  *  drive back and any second job in town. (Walcha, and anything further.) */

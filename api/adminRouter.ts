@@ -1808,7 +1808,7 @@ export const adminRouter = createRouter({
           continue;
         }
         if (b.preferredSlot === null || b.preferredSlot === undefined) continue;
-        const startMin = SLOT_START_MINUTES[b.preferredSlot] ?? 480;
+        const startMin = (SLOT_START_MINUTES[b.preferredSlot] ?? 480) + (b.startOffsetMinutes ?? 0);
         const q = JSON.parse(row.quoteJson) as { input: Parameters<typeof serviceSummary>[0] };
         const quoteInput = q.input;
         const sp = serviceParts(quoteInput, false);
