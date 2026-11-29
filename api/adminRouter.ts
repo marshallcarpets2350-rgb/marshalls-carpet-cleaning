@@ -1041,7 +1041,7 @@ export const adminRouter = createRouter({
       z.object({
         id: z.number(),
         waterCategory: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable(),
-        ticks: z.record(z.string().max(40), z.string().max(40)).max(100),
+        ticks: z.record(z.string().max(40), z.string().max(40)),
       }),
     )
     .mutation(async ({ input }) => {
