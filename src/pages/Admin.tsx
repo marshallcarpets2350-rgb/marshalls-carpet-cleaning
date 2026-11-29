@@ -747,7 +747,7 @@ function DotLegend() {
 
 const TOKEN_KEY = "mcc_admin_token";
 
-type Tab = "overview" | "runsheet" | "leads" | "owing" | "newquote" | "invoice" | "finished" | "clients" | "flood" | "flooddone" | "availability" | "subscribers" | "newsletter" | "discounts" | "settings";
+type Tab = "overview" | "runsheet" | "leads" | "owing" | "newquote" | "invoice" | "finished" | "clients" | "flood" | "availability" | "subscribers" | "newsletter" | "discounts" | "settings";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "overview", label: "Overview" },
@@ -759,7 +759,6 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "finished", label: "Finished jobs" },
   { key: "clients", label: "Clients" },
   { key: "flood", label: "Flood reports" },
-  { key: "flooddone", label: "Completed floods" },
   { key: "availability", label: "Availability" },
   { key: "subscribers", label: "Subscribers" },
   { key: "newsletter", label: "Newsletter" },
@@ -951,10 +950,9 @@ export default function Admin() {
         {tab === "owing" && <AwaitingPayment />}
         {tab === "newquote" && <NewQuotePanel key={quoteKey} onStartOver={() => setQuoteKey((k) => k + 1)} />}
         {tab === "invoice" && <InvoicePanel />}
-        {tab === "finished" && <FinishedJobs />}
+        {tab === "finished" && <FinishedWithFloods />}
         {tab === "clients" && <Clients />}
         {tab === "flood" && <FloodReports />}
-        {tab === "flooddone" && <FloodReports completed />}
         {tab === "availability" && <Availability />}
         {tab === "subscribers" && <Subscribers />}
         {tab === "newsletter" && <NewsletterTab />}
@@ -3064,6 +3062,33 @@ export default function Admin() {
             })}
           </ul>
         )}
+      </div>
+    );
+  }
+
+  /** Finished jobs tab — cleans by default, completed flood jobs tucked
+   * behind a pill toggle so they're out of the way till you need them. */
+  function FinishedWithFloods() {
+    const [showFloods, setShowFloods] = useState(false);
+    return (
+      <div>
+        <div className="mb-4 inline-flex rounded-lg border border-mist bg-white p-1">
+          <button
+            type="button"
+            onClick={() => setShowFloods(false)}
+            className={`rounded-md px-4 py-2 text-sm font-bold transition ${!showFloods ? "bg-navy text-white" : "text-ink/60 hover:text-navy"}`}
+          >
+            Cleans
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowFloods(true)}
+            className={`rounded-md px-4 py-2 text-sm font-bold transition ${showFloods ? "bg-navy text-white" : "text-ink/60 hover:text-navy"}`}
+          >
+            Flood jobs
+          </button>
+        </div>
+        {showFloods ? <FloodReports completed /> : <FinishedJobs />}
       </div>
     );
   }
