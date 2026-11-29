@@ -29,6 +29,7 @@ import {
   rugPickedUpEmailHtml,
   rugPickedUpSms,
   floodReportEmail,
+  floodPlanEmail,
   winbackEmail,
   winbackEmailHtml,
   winbackSms,
@@ -1089,6 +1090,8 @@ export const adminRouter = createRouter({
         reportCharged: z.boolean().optional(),
         fans: z.number().int().min(0).max(40),
         fanDays: z.number().int().min(0).max(60),
+        dehumidifiers: z.number().int().min(0).max(20).optional(),
+        dehumidifierDays: z.number().int().min(0).max(60).optional(),
         inspectionCharged: z.boolean(),
         extractionCallout: z.boolean().optional(),
         returnCleanM2: z.number().min(0).max(2000).optional(),
@@ -1098,6 +1101,8 @@ export const adminRouter = createRouter({
         workDone: z.string().trim().max(4000),
         readings: z.string().trim().max(4000),
         insurerNotes: z.string().trim().max(4000),
+        // Extra report recipients — agent, assessor (comma separated).
+        ccEmails: z.string().trim().max(300).optional(),
         // 29 Nov 2026 (Benji): the property address + the affected-room
         // register every visit's readings key off.
         propertyAddress: z.string().trim().max(300).optional(),
@@ -1141,6 +1146,8 @@ export const adminRouter = createRouter({
         reportCharged: input.reportCharged ?? false,
         fans: input.fans,
         fanDays: input.fanDays,
+        dehumidifiers: input.dehumidifiers ?? 0,
+        dehumidifierDays: input.dehumidifierDays ?? 0,
         inspectionCharged: input.inspectionCharged,
         extractionCallout: input.extractionCallout ?? false,
         returnCleanM2: input.returnCleanM2 ?? 0,
@@ -1152,6 +1159,7 @@ export const adminRouter = createRouter({
         workDone: input.workDone,
         readings: input.readings,
         insurerNotes: input.insurerNotes,
+        ccEmails: (input.ccEmails ?? "").trim() || undefined,
         rates: prices,
         savedAt: new Date().toISOString(),
         emailedAt: prev?.emailedAt,
@@ -1201,13 +1209,56 @@ export const adminRouter = createRouter({
       const pdf = await floodReportPdfBuffer(lead, (parsed.flood as never) ?? null, report, lines, total, [...photos, ...visitPhotos], visits, protocol);
       const em = floodReportEmail(lead as never, total, report.attendedAt);
       const ref = bookingReference(lead as never);
-      await sendMail(smtp, lead.email, em.subject, em.text, [
+      // Agent/assessor CCs ride along in the one send (nodemailer takes a
+      // comma-separated `to`) — 29 Nov 2026 late gap audit.
+      const ccList = (report.ccEmails ?? "")
+        .split(",")
+        .map((e) => e.trim())
+        .filter((e) => e.includes("@") && e.toLowerCase() !== lead.email!.toLowerCase());
+      const to = [lead.email!, ...ccList].join(", ");
+      await sendMail(smtp, to, em.subject, em.text, [
         { filename: `Flood-Report-${ref}.pdf`, content: pdf, contentType: "application/pdf" },
         { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
       ], brandedEmailHtml(em.text));
       report.emailedAt = new Date().toISOString();
       await db.update(leads).set({ quoteJson: JSON.stringify(parsed), total }).where(eq(leads.id, input.id));
-      return { ok: true as const, emailedTo: lead.email };
+      return { ok: true as const, emailedTo: to };
+    }),
+
+  /** Send the tenant/agent the "drying plan" — gear stays ON, rooms
+   *  off-limits, we come back (29 Nov 2026 late gap audit). Gear counts
+   *  come from the freshest source: latest logged visit, else the saved
+   *  report; water category from the on-site protocol (CAT 2/3 adds the
+   *  nobody-sleeps-in-those-rooms line). */
+  sendFloodPlan: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [lead] = await db.select().from(leads).where(eq(leads.id, input.id)).limit(1);
+      if (!lead) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
+      if (!lead.email) throw new TRPCError({ code: "BAD_REQUEST", message: "No email on this job — add one first" });
+      let parsed: Record<string, unknown> = {};
+      try { parsed = JSON.parse(lead.quoteJson); } catch { /* fall through */ }
+      const report = parsed.floodReport as FloodReportData | undefined;
+      const visits = await getFloodVisits(lead.id);
+      const latest = visits[visits.length - 1];
+      const protocol = await getFloodProtocol(lead.id);
+      const em = floodPlanEmail(lead as never, {
+        fans: latest?.fansRunning ?? report?.fans ?? 0,
+        dehumidifiers: latest?.dehumidifiersRunning ?? report?.dehumidifiers ?? 0,
+        waterCategory: protocol.waterCategory,
+      });
+      const smtp = await loadSmtpConfig();
+      if (!smtp) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Gmail settings aren't saved yet" });
+      const ccList = (report?.ccEmails ?? "")
+        .split(",")
+        .map((e) => e.trim())
+        .filter((e) => e.includes("@") && e.toLowerCase() !== lead.email!.toLowerCase());
+      const to = [lead.email!, ...ccList].join(", ");
+      await sendMail(smtp, to, em.subject, em.text, [
+        { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
+      ], brandedEmailHtml(em.text));
+      return { ok: true as const, emailedTo: to };
     }),
 
   listSubscribers: adminProcedure.query(async () => {

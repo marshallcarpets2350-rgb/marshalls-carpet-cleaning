@@ -359,6 +359,11 @@ export const FLOOD_RATES = {
   // when he has to hire extra fans himself (so $34 was hiring out at a LOSS).
   // No longer keyed to BFYB's $41 — they don't hire fans in Armidale.
   fanPerDay: 45, // drying fans, per fan per day
+  // 29 Nov 2026 late (owner gap audit): dehumidifiers bill their own hire
+  // line like the fans — flat local-priced (commercial dehu hire runs
+  // $50–60/day; BFYB bill equipment per day too). Owner to confirm the
+  // number once he's checked his own hire cost.
+  dehumidifierPerDay: 55, // refrigerant dehumidifier, per unit per day
   // 29 Nov 2026 late (owner call): EVERY logged return visit bills at least
   // $150 — on-site time (per operator, day's labour band) and travel count
   // toward it, like BFYB's hourly shape. Their equivalent is the $289
@@ -401,6 +406,7 @@ export function floodPrices(model?: Pick<BfybModel, "flood" | "extras"> | null) 
     labourSaturday: FLOOD_RATES.labourSaturday,
     labourSunday: FLOOD_RATES.labourSunday,
     fanPerDay: FLOOD_RATES.fanPerDay,
+    dehumidifierPerDay: FLOOD_RATES.dehumidifierPerDay,
     travelPerKm: FLOOD_RATES.travelPerKm,
     travelTechPerHour: FLOOD_RATES.travelTechPerHour,
     adminFee: FLOOD_RATES.adminFee,
@@ -428,6 +434,8 @@ export interface FloodReportInput {
   reportCharged?: boolean; // written insurer report fee
   fans: number; // drying fans left on site
   fanDays: number; // days the fans stayed
+  dehumidifiers?: number; // dehumidifiers left on site (added 29 Nov 2026 late)
+  dehumidifierDays?: number; // days the dehumidifiers stayed
   inspectionCharged: boolean; // the flat emergency inspection & assessment
   extractionCallout?: boolean; // flat first-attendance extraction, up to 2 techs × 2h (added 29 Nov 2026, priced like BFYB's $409 bundle 15% under)
   returnCleanM2?: number; // m² of soaked carpet cleaned on the return visit (added 15 Nov 2026)
@@ -511,6 +519,16 @@ export function floodReportCharges(
     lines.push({
       label: `Drying fans — ${input.fans} fan${input.fans > 1 ? "s" : ""} × ${input.fanDays} day${input.fanDays > 1 ? "s" : ""}`,
       amount: round(input.fans * input.fanDays * prices.fanPerDay),
+    });
+  }
+  // Dehumidifiers bill their own hire line like the fans (29 Nov 2026 late
+  // gap audit — they were being logged on visits but never billed).
+  const dehum = Math.max(0, Math.round(input.dehumidifiers ?? 0));
+  const dehumDays = Math.max(0, Math.round(input.dehumidifierDays ?? 0));
+  if (dehum > 0 && dehumDays > 0) {
+    lines.push({
+      label: `Dehumidifier${dehum > 1 ? "s" : ""} — ${dehum} × ${dehumDays} day${dehumDays > 1 ? "s" : ""} (refrigerant, continuous drain)`,
+      amount: round(dehum * dehumDays * (prices.dehumidifierPerDay ?? FLOOD_RATES.dehumidifierPerDay)),
     });
   }
   const returnCleanM2 = input.returnCleanM2 ?? 0;

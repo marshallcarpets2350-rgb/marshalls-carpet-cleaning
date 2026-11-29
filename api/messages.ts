@@ -1027,6 +1027,40 @@ ${BUSINESS.phone} · ${BUSINESS.email}`,
   };
 }
 
+/** The tenant/agent "drying plan" message (29 Nov 2026 late gap audit) —
+ *  sent once the gear's on site so everyone knows the rules: gear stays
+ *  ON, wet rooms are off-limits, we're coming back. CAT 2/3 adds the
+ *  no-sleeping-in-those-rooms line. */
+export function floodPlanEmail(
+  lead: LeadRow,
+  opts: { fans: number; dehumidifiers: number; waterCategory?: 1 | 2 | 3 | null },
+): { subject: string; text: string } {
+  const ref = bookingReference(lead);
+  const gear: string[] = [];
+  if (opts.fans > 0) gear.push(`${opts.fans} drying fan${opts.fans > 1 ? "s" : ""}`);
+  if (opts.dehumidifiers > 0) gear.push(`${opts.dehumidifiers} dehumidifier${opts.dehumidifiers > 1 ? "s" : ""}`);
+  const gearLine = gear.length > 0 ? `the gear — ${gear.join(" and ")} —` : "the drying gear";
+  const dirty = (opts.waterCategory ?? 1) >= 2;
+  return {
+    subject: `The drying plan for ${lead.address || "your place"} — ${BUSINESS.name} (${ref})`,
+    text: `Hi ${firstName(lead.name)},
+
+Now that ${gearLine} is set up at ${lead.address || "the property"}, here's the plan while everything dries:
+
+• Leave the gear RUNNING around the clock — switching it off adds days to the drying and can let smells and mould get started.
+• It is loud, and that is normal — most families just shuffle into the dry rooms for a few days.
+• Keep the wet rooms off-limits, especially for kids and pets, and watch the cords — we've taped or routed them out of the way.
+• Windows and doors stay shut so the gear can do its job.
+• We come back to take moisture readings — we'll confirm the day with you. Nothing moves on until the numbers say it's dry.${dirty ? `
+• The water was classed as contaminated, so until we tell you the affected rooms are sanitised and dry, nobody sleeps in them — especially children, older family and anyone with asthma.` : ""}
+
+If a safety switch trips, a fan stops, or anything smells odd, call us straight away on ${BUSINESS.phone}.
+
+— ${BUSINESS.name}
+${BUSINESS.phone} · ${BUSINESS.email}`,
+  };
+}
+
 export function receiptEmail(lead: LeadRow): { subject: string; text: string } {
   const ref = bookingReference(lead);
   const b = parseBooking(lead);

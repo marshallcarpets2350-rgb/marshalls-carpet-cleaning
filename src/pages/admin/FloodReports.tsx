@@ -92,6 +92,8 @@ function snapshotOf(r: Omit<ReportFields, "propertyAddress">, propertyAddress: s
     reportCharged: r.reportCharged,
     fans: r.fans,
     fanDays: r.fanDays,
+    dehumidifiers: r.dehumidifiers ?? 0,
+    dehumidifierDays: r.dehumidifierDays ?? 1,
     inspectionCharged: r.inspectionCharged,
     extractionCallout: r.extractionCallout ?? false,
     returnCleanM2: r.returnCleanM2,
@@ -101,6 +103,7 @@ function snapshotOf(r: Omit<ReportFields, "propertyAddress">, propertyAddress: s
     workDone: r.workDone,
     readings: r.readings,
     insurerNotes: r.insurerNotes,
+    ccEmails: r.ccEmails ?? "",
   };
 }
 
@@ -1380,6 +1383,8 @@ function ReportForm({
   const [reportCharged, setReportCharged] = useState(r?.reportCharged ?? true);
   const [fans, setFans] = useState(r?.fans ?? 0);
   const [fanDays, setFanDays] = useState(r?.fanDays ?? 1);
+  const [dehumidifiers, setDehumidifiers] = useState(r?.dehumidifiers ?? 0);
+  const [dehumidifierDays, setDehumidifierDays] = useState(r?.dehumidifierDays ?? 1);
   const [inspectionCharged, setInspectionCharged] = useState(r?.inspectionCharged ?? true);
   const [extractionCallout, setExtractionCallout] = useState(r?.extractionCallout ?? true);
   const [returnCleanM2, setReturnCleanM2] = useState(r?.returnCleanM2 ?? 0);
@@ -1389,6 +1394,7 @@ function ReportForm({
   const [workDone, setWorkDone] = useState(r?.workDone ?? "");
   const [readings, setReadings] = useState(r?.readings ?? "");
   const [insurerNotes, setInsurerNotes] = useState(r?.insurerNotes ?? "");
+  const [ccEmails, setCcEmails] = useState(r?.ccEmails ?? "");
   // The version the PDF email sends is always the last SAVED one.
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(r ? JSON.stringify(snapshotOf(r, data.lead.address ?? "")) : null);
 
@@ -1396,7 +1402,7 @@ function ReportForm({
     propertyAddress, affectedAreas, contentsDamage,
     attendedAt, technicians, standardHours, afterHoursHours,
     saturdayHours, sundayHours, travelKm, travelHours, adminCharged, reportCharged,
-    fans, fanDays, inspectionCharged, extractionCallout, returnCleanM2, returnCleanDate, antimicroAreas, summary, workDone, readings, insurerNotes,
+    fans, fanDays, dehumidifiers, dehumidifierDays, inspectionCharged, extractionCallout, returnCleanM2, returnCleanDate, antimicroAreas, summary, workDone, readings, insurerNotes, ccEmails,
   };
   // Logged visits bill per hour on site + travel — the live total counts
   // every trip as it's logged (29 Nov 2026, Benji: per-hour like BFYB
@@ -1423,6 +1429,7 @@ function ReportForm({
   const email = trpc.admin.emailFloodReport.useMutation({
     onSuccess: () => utils.admin.floodReportData.invalidate({ id: data.lead.id }),
   });
+  const plan = trpc.admin.sendFloodPlan.useMutation();
   const invoice = trpc.admin.sendInvoice.useMutation();
 
   const num = (v: number) => (Number.isFinite(v) ? v : 0);
@@ -1632,12 +1639,20 @@ function ReportForm({
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="fr-fans" className={labelCls}>Drying fans used</label>
+              <label htmlFor="fr-fans" className={labelCls}>Drying fans used ({money(data.prices.fanPerDay)}/day)</label>
               <input id="fr-fans" type="number" min={0} max={40} className={inputCls} value={fans} onChange={(e) => setFans(Math.max(0, Math.round(num(e.target.valueAsNumber))))} />
             </div>
             <div>
               <label htmlFor="fr-fandays" className={labelCls}>Days fans stayed</label>
               <input id="fr-fandays" type="number" min={0} max={60} className={inputCls} value={fanDays} onChange={(e) => setFanDays(Math.max(0, Math.round(num(e.target.valueAsNumber))))} />
+            </div>
+            <div>
+              <label htmlFor="fr-dehum" className={labelCls}>Dehumidifiers used ({money(data.prices.dehumidifierPerDay ?? FLOOD_RATES.dehumidifierPerDay)}/day)</label>
+              <input id="fr-dehum" type="number" min={0} max={20} className={inputCls} value={dehumidifiers} onChange={(e) => setDehumidifiers(Math.max(0, Math.round(num(e.target.valueAsNumber))))} />
+            </div>
+            <div>
+              <label htmlFor="fr-dehumdays" className={labelCls}>Days dehumidifiers stayed</label>
+              <input id="fr-dehumdays" type="number" min={0} max={60} className={inputCls} value={dehumidifierDays} onChange={(e) => setDehumidifierDays(Math.max(0, Math.round(num(e.target.valueAsNumber))))} />
             </div>
           </div>
           <div className="border-[1.5px] border-charcoal bg-creamlight p-4">
@@ -1682,6 +1697,11 @@ function ReportForm({
             <label htmlFor="fr-insurer" className={labelCls}>Notes for the insurer (optional)</label>
             <textarea id="fr-insurer" className={`${inputCls} min-h-16`} value={insurerNotes} onChange={(e) => setInsurerNotes(e.target.value)} placeholder="Underlay likely needs replacement in the hallway; carpet expected to be salvageable…" />
           </div>
+          <div>
+            <label htmlFor="fr-cc" className={labelCls}>Also email the report to (optional)</label>
+            <input id="fr-cc" type="text" className={inputCls} value={ccEmails} onChange={(e) => setCcEmails(e.target.value)} placeholder="agent@realestate.com.au, assessor@insurer.com.au — comma separated" />
+            <p className="mt-1 text-xs text-charcoal/50">The report email goes to the customer's address plus everyone here — agent and assessor get it in one send.</p>
+          </div>
         </div>
 
         {/* ── live price + actions ── */}
@@ -1721,6 +1741,17 @@ function ReportForm({
             >
               {email.isPending ? "Sending…" : r?.emailedAt ? "Re-email PDF to customer" : "Email PDF to customer"}
             </button>
+            <button
+              type="button"
+              className="mt-3 w-full border-[1.5px] border-forest bg-background px-4 py-2.5 font-bold text-forest disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={!data.lead.email || plan.isPending}
+              title={!data.lead.email ? "No customer email on this job" : "Emails the tenant how the drying works — gear stays on, rooms off-limits, we come back for readings"}
+              onClick={() => plan.mutate({ id: data.lead.id })}
+            >
+              {plan.isPending ? "Sending…" : "Send the drying plan"}
+            </button>
+            {plan.isSuccess && <p className="mt-2 text-xs font-semibold text-[#15803D]">Drying plan sent to {plan.data.emailedTo}.</p>}
+            {plan.isError && <p className="mt-2 text-xs font-semibold text-destructive">{plan.error.message}</p>}
             <button
               type="button"
               className="mt-3 w-full border-[1.5px] border-charcoal bg-charcoal px-4 py-2.5 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
@@ -1802,6 +1833,8 @@ interface ReportFields {
   reportCharged: boolean;
   fans: number;
   fanDays: number;
+  dehumidifiers: number;
+  dehumidifierDays: number;
   inspectionCharged: boolean;
   extractionCallout: boolean;
   returnCleanM2: number;
@@ -1811,4 +1844,5 @@ interface ReportFields {
   workDone: string;
   readings: string;
   insurerNotes: string;
+  ccEmails: string;
 }

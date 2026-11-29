@@ -52,6 +52,8 @@ export interface FloodReportData {
   reportCharged?: boolean; // written insurer report fee
   fans: number;
   fanDays: number;
+  dehumidifiers?: number; // dehumidifiers left on site (added 29 Nov 2026 late)
+  dehumidifierDays?: number; // days they stayed
   inspectionCharged: boolean;
   extractionCallout?: boolean; // flat first-attendance extraction, 2 techs × 2h (added 29 Nov 2026)
   returnCleanM2?: number; // after-flood recovery clean, m² (added 15 Nov 2026)
@@ -63,6 +65,7 @@ export interface FloodReportData {
   workDone: string; // extraction, drying, treatment
   readings: string; // moisture readings / drying status
   insurerNotes: string; // optional, for the assessor
+  ccEmails?: string; // extra report recipients — agent, assessor (comma separated, added 29 Nov 2026 late)
   rates: FloodPrices; // prices in force when the report was saved
   savedAt: string;
   emailedAt?: string;
@@ -194,6 +197,15 @@ export async function floodReportPdfBuffer(
         doc.font("Helvetica-Bold").fontSize(10).fillColor(BRAND.charcoal)
           .text(safe(`Water category on arrival: ${cat.label} (${cat.hint})`), MARGIN + 12, y, { width: CONTENT_W - 24 });
         y = doc.y + 4;
+      }
+      // CAT 3 (black water): porous materials are generally NOT restorable —
+      // put the replacement recommendation in writing for the assessor
+      // (29 Nov 2026 late gap audit).
+      if (protocol.waterCategory === 3) {
+        if (y > PAGE_H - 120) { doc.addPage(); y = MARGIN; }
+        doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal)
+          .text(safe("Category 3 (black water) contact: porous materials the water reached — carpet, underlay, plasterboard and soft furnishings — are generally not restorable under the IICRC S500 standard. Removal and replacement is recommended for those materials rather than drying; affected areas have been documented in this report."), MARGIN + 12, y, { width: CONTENT_W - 24, lineGap: 2 });
+        y = doc.y + 6;
       }
       for (const stage of FLOOD_PROTOCOL_STAGES) {
         const done = protocolItemsFor(stage, protocol.waterCategory).filter((i) => protocol.ticks[i.key]);
