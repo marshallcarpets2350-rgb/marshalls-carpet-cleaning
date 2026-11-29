@@ -179,6 +179,7 @@ export async function floodReportPdfBuffer(
         ["windowsClosed", "windows/doors shut"],
         ["fansRepositioned", "fans repositioned"],
         ["dehumidifierEmptied", "dehumidifier emptied"],
+        ["extractedWater", "water re-extracted (suction)"],
         ["equipmentCollected", "equipment collected"],
       ];
       visits.forEach((v, i) => {
@@ -194,6 +195,9 @@ export async function floodReportPdfBuffer(
         }
         const cond: string[] = [];
         if (v.minutesOnSite > 0) cond.push(`${v.minutesOnSite} min on site`);
+        if (v.travelKm > 0) {
+          cond.push(`travel ${v.travelKm} km round trip${v.travelMinutes > 0 ? ` (${Math.round(v.travelMinutes)} min on the road)` : ""}`);
+        }
         if (v.tempC !== null) cond.push(`room ${v.tempC}°C`);
         if (v.rhPercent !== null) cond.push(`humidity ${v.rhPercent}% RH`);
         if (v.fansRunning > 0) cond.push(`${v.fansRunning} fan${v.fansRunning > 1 ? "s" : ""} running`);

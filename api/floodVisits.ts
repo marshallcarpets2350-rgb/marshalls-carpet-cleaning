@@ -32,6 +32,7 @@ export interface FloodVisitChecks {
   windowsClosed: boolean;
   fansRepositioned: boolean;
   dehumidifierEmptied: boolean;
+  extractedWater: boolean; // suction machine ran again this visit (29 Nov 2026, Benji)
   equipmentCollected: boolean; // final visit — gear pulled out
 }
 
@@ -40,6 +41,11 @@ export interface FloodVisit {
   visitedAt: string; // yyyy-mm-dd
   workDone: string; // what happened on the day — extraction, checks, re-set…
   minutesOnSite: number;
+  // Travel for THIS trip out (29 Nov 2026, Benji: "each visit is more travel
+  // fees") — round-trip km and road minutes, auto-worked from the property
+  // address, editable. floodReportCharges turns them into per-visit lines.
+  travelKm: number;
+  travelMinutes: number;
   tempC: number | null;
   rhPercent: number | null;
   fansRunning: number;
@@ -74,6 +80,8 @@ function cleanVisit(v: unknown): FloodVisit | null {
     visitedAt: o.visitedAt,
     workDone: typeof o.workDone === "string" ? o.workDone.slice(0, 2000) : "",
     minutesOnSite: Math.max(0, Math.round(Number(o.minutesOnSite) || 0)),
+    travelKm: Math.max(0, Math.round((Number(o.travelKm) || 0) * 10) / 10),
+    travelMinutes: Math.max(0, Math.round(Number(o.travelMinutes) || 0)),
     tempC: typeof o.tempC === "number" && Number.isFinite(o.tempC) ? o.tempC : null,
     rhPercent: typeof o.rhPercent === "number" && Number.isFinite(o.rhPercent) ? o.rhPercent : null,
     fansRunning: Math.max(0, Math.round(Number(o.fansRunning) || 0)),
@@ -84,6 +92,7 @@ function cleanVisit(v: unknown): FloodVisit | null {
       windowsClosed: Boolean(checks.windowsClosed),
       fansRepositioned: Boolean(checks.fansRepositioned),
       dehumidifierEmptied: Boolean(checks.dehumidifierEmptied),
+      extractedWater: Boolean(checks.extractedWater),
       equipmentCollected: Boolean(checks.equipmentCollected),
     },
     readings: (Array.isArray(o.readings) ? o.readings : [])

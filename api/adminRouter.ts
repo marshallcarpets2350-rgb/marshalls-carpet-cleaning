@@ -964,6 +964,10 @@ export const adminRouter = createRouter({
         visitedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         workDone: z.string().trim().max(2000).optional(),
         minutesOnSite: z.number().int().min(0).max(600),
+        // This trip's travel (round-trip) — auto-worked from the address in
+        // the popup, editable. Bills as its own dated line (29 Nov 2026).
+        travelKm: z.number().min(0).max(2000).optional(),
+        travelMinutes: z.number().int().min(0).max(1440).optional(),
         tempC: z.number().min(-20).max(60).nullable(),
         rhPercent: z.number().min(0).max(100).nullable(),
         fansRunning: z.number().int().min(0).max(40),
@@ -974,6 +978,7 @@ export const adminRouter = createRouter({
           windowsClosed: z.boolean(),
           fansRepositioned: z.boolean(),
           dehumidifierEmptied: z.boolean(),
+          extractedWater: z.boolean(),
           equipmentCollected: z.boolean(),
         }),
         readings: z
@@ -997,7 +1002,12 @@ export const adminRouter = createRouter({
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
       try {
         const { id: _leadId, ...visit } = input;
-        const visits = await addFloodVisit(input.id, { ...visit, workDone: visit.workDone ?? "" });
+        const visits = await addFloodVisit(input.id, {
+          ...visit,
+          workDone: visit.workDone ?? "",
+          travelKm: visit.travelKm ?? 0,
+          travelMinutes: visit.travelMinutes ?? 0,
+        });
         return { ok: true as const, count: visits.length };
       } catch (e) {
         throw new TRPCError({ code: "BAD_REQUEST", message: e instanceof Error ? e.message : "Couldn't save that visit" });
@@ -1072,7 +1082,10 @@ export const adminRouter = createRouter({
       const [lead] = await db.select().from(leads).where(eq(leads.id, input.id)).limit(1);
       if (!lead) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
       const prices = floodPrices(await loadBfybModel());
-      const { lines, total } = floodReportCharges(input, prices);
+      // Logged visits carry their own travel — fold them into the bill so
+      // every drive out shows as its own dated line (29 Nov 2026, Benji).
+      const visits = await getFloodVisits(lead.id);
+      const { lines, total } = floodReportCharges(input, prices, visits);
       if (total <= 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Nothing to charge — add hours, fans or the inspection" });
       }
@@ -1131,13 +1144,13 @@ export const adminRouter = createRouter({
       if (!isSmtpConfigured(smtp)) {
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Gmail settings aren't saved yet" });
       }
-      const breakdown = parsed.breakdown as { lines?: { label: string; amount: number }[]; total?: number } | undefined;
-      const lines = breakdown?.lines ?? [];
-      const total = breakdown?.total ?? lead.total;
       const photos = await getFloodPhotos(lead.id);
-      // Visit photos ride at the end of the photo pages, captioned with the
-      // visit date and what kind of shot it is (28 Nov 2026, Benji).
       const visits = await getFloodVisits(lead.id);
+      // Recompute the bill at send time with the report's own saved rates —
+      // a visit logged after the last save still bills its travel, so the
+      // emailed PDF always matches the visit log (29 Nov 2026, Benji).
+      const { lines, total } = floodReportCharges(report, report.rates, visits);
+      parsed.breakdown = { lines, travelFee: 0, total };
       const visitPhotos = visits.flatMap((v) => {
         const day = new Date(`${v.visitedAt}T12:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
         return v.photos.map((p) => ({
@@ -1154,7 +1167,7 @@ export const adminRouter = createRouter({
         { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
       ], brandedEmailHtml(em.text));
       report.emailedAt = new Date().toISOString();
-      await db.update(leads).set({ quoteJson: JSON.stringify(parsed) }).where(eq(leads.id, input.id));
+      await db.update(leads).set({ quoteJson: JSON.stringify(parsed), total }).where(eq(leads.id, input.id));
       return { ok: true as const, emailedTo: lead.email };
     }),
 

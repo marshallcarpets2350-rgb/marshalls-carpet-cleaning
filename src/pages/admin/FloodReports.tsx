@@ -10,9 +10,9 @@
  * report PDF. Finished flood jobs move to the "Completed floods" tab via
  * the completion stamp — nothing is deleted, so a reopened job moves back.
  */
-import { useMemo, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { trpc } from "@/providers/trpc";
-import { floodReportCharges, money, type FloodPrices } from "@contracts/rates";
+import { BUSINESS, floodReportCharges, money, type FloodPrices, type FloodVisitTravel } from "@contracts/rates";
 
 interface LeadRowLike {
   id: number;
@@ -654,6 +654,8 @@ interface FloodVisitLike {
   visitedAt: string;
   workDone?: string;
   minutesOnSite: number;
+  travelKm?: number; // round-trip km billed for this trip (29 Nov 2026)
+  travelMinutes?: number; // round-trip road minutes
   tempC: number | null;
   rhPercent: number | null;
   fansRunning: number;
@@ -664,6 +666,7 @@ interface FloodVisitLike {
     windowsClosed: boolean;
     fansRepositioned: boolean;
     dehumidifierEmptied: boolean;
+    extractedWater: boolean;
     equipmentCollected: boolean;
   };
   readings: VisitReading[];
@@ -678,6 +681,7 @@ const CHECK_ITEMS: { key: keyof FloodVisitLike["checks"]; label: string }[] = [
   { key: "windowsClosed", label: "Windows & doors shut (dehumidifier can work)" },
   { key: "fansRepositioned", label: "Fans moved to the wettest spots" },
   { key: "dehumidifierEmptied", label: "Dehumidifier emptied / drain checked" },
+  { key: "extractedWater", label: "Suction machine — sucked up water again" },
   { key: "equipmentCollected", label: "Equipment collected — final visit" },
 ];
 
@@ -687,7 +691,7 @@ const visitDay = (iso: string) =>
 /** The visits log on a flood job — one line per visit, tap to expand, and
  *  the "+ New visit" popup. Module-level with its own query — the
  *  OwingBadge rule. */
-function FloodVisits({ id, areas }: { id: number; areas: { name: string }[] }) {
+function FloodVisits({ id, areas, address }: { id: number; areas: { name: string }[]; address: string }) {
   const visits = trpc.admin.floodVisits.useQuery({ id });
   const [showNew, setShowNew] = useState(false);
   const list = (visits.data ?? []) as FloodVisitLike[];
@@ -703,7 +707,8 @@ function FloodVisits({ id, areas }: { id: number; areas: { name: string }[] }) {
       </div>
       <p className="mt-0.5 text-xs text-charcoal/60">
         Log every return — readings, checklist, meter &amp; thermal photos. They print
-        as the drying log in the insurer report. {list.length} visit{list.length === 1 ? "" : "s"} logged.
+        as the drying log in the insurer report, and each visit's travel bills
+        itself automatically. {list.length} visit{list.length === 1 ? "" : "s"} logged.
       </p>
       {collected && (
         <p className="mt-2 border-[1.5px] border-[#15803D] bg-[#F0FDF4] px-3 py-2 text-xs font-bold text-[#15803D]">
@@ -717,7 +722,7 @@ function FloodVisits({ id, areas }: { id: number; areas: { name: string }[] }) {
           ))}
         </div>
       )}
-      {showNew && <NewVisitModal id={id} visitNumber={list.length + 1} areas={areas} onClose={() => setShowNew(false)} />}
+      {showNew && <NewVisitModal id={id} visitNumber={list.length + 1} areas={areas} address={address} onClose={() => setShowNew(false)} />}
     </div>
   );
 }
@@ -761,6 +766,12 @@ function VisitCard({ leadId, visit: v, index }: { leadId: number; visit: FloodVi
             </p>
           )}
           {v.minutesOnSite > 0 && <p>{v.minutesOnSite} min on site</p>}
+          {(v.travelKm ?? 0) > 0 && (
+            <p>
+              <span className="font-semibold text-charcoal">Travel:</span> {v.travelKm} km round trip
+              {(v.travelMinutes ?? 0) > 0 ? ` · ${Math.round(v.travelMinutes as number)} min on the road` : ""} — billed as its own line
+            </p>
+          )}
           {doneCount > 0 && (
             <p>
               <span className="font-semibold text-charcoal">Checks:</span>{" "}
@@ -814,13 +825,52 @@ function VisitCard({ leadId, visit: v, index }: { leadId: number; visit: FloodVi
   );
 }
 
+/** Free road distance for one flood visit: Photon (OSM) geocodes the
+ *  property address, the public OSRM demo server routes it from home base.
+ *  Returns ONE-WAY km + road minutes, or null when either lookup fails. */
+async function oneWayTravel(address: string): Promise<{ km: number; minutes: number } | null> {
+  try {
+    const geo = await fetch(
+      "https://photon.komoot.io/api/?limit=3&lang=en" +
+        `&lat=${BUSINESS.origin.lat}&lon=${BUSINESS.origin.lon}` +
+        "&bbox=150.2,-31.6,153.0,-29.5&q=" +
+        encodeURIComponent(address),
+      { headers: { Accept: "application/json" } },
+    );
+    if (!geo.ok) return null;
+    const data = await geo.json();
+    const feat = (data.features ?? []).find(
+      (f: { properties?: { state?: string } }) =>
+        f.properties?.state === "New South Wales" || f.properties?.state === "NSW",
+    ) ?? data.features?.[0];
+    const coords = feat?.geometry?.coordinates;
+    if (!Array.isArray(coords) || coords.length < 2) return null;
+    const route = await fetch(
+      `https://router.project-osrm.org/route/v1/driving/${BUSINESS.origin.lon},${BUSINESS.origin.lat};${coords[0]},${coords[1]}?overview=false`,
+    );
+    if (!route.ok) return null;
+    const r = await route.json();
+    const metres = r?.routes?.[0]?.distance;
+    const seconds = r?.routes?.[0]?.duration;
+    if (typeof metres !== "number" || typeof seconds !== "number") return null;
+    return { km: metres / 1000, minutes: seconds / 60 };
+  } catch {
+    return null;
+  }
+}
+
 /** The "+ New visit" popup (28 Nov 2026, Benji: "hidden till u need it") —
  *  the full day's checks in one form. Saves as a dated visit on the job. */
-function NewVisitModal({ id, visitNumber, areas, onClose }: { id: number; visitNumber: number; areas: { name: string }[]; onClose: () => void }) {
+function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: number; visitNumber: number; areas: { name: string }[]; address: string; onClose: () => void }) {
   const utils = trpc.useUtils();
   const [visitedAt, setVisitedAt] = useState(todayIso());
   const [workDone, setWorkDone] = useState("");
   const [minutesOnSite, setMinutesOnSite] = useState(0);
+  // Travel for THIS trip out (29 Nov 2026, Benji: "each visit is more travel
+  // fees") — auto-worked from the flood address, editable, bills itself.
+  const [travelKm, setTravelKm] = useState(0);
+  const [travelMinutes, setTravelMinutes] = useState(0);
+  const [travelAuto, setTravelAuto] = useState<"idle" | "loading" | "ok" | "failed">("idle");
   const [tempC, setTempC] = useState("");
   const [rhPercent, setRhPercent] = useState("");
   const [fansRunning, setFansRunning] = useState(0);
@@ -831,8 +881,29 @@ function NewVisitModal({ id, visitNumber, areas, onClose }: { id: number; visitN
     windowsClosed: false,
     fansRepositioned: false,
     dehumidifierEmptied: false,
+    extractedWater: false,
     equipmentCollected: false,
   });
+
+  // Work out the round trip as soon as the popup opens — there and back.
+  useEffect(() => {
+    if (address.trim().length < 4) return;
+    let alive = true;
+    setTravelAuto("loading");
+    void oneWayTravel(address.trim()).then((oneWay) => {
+      if (!alive) return;
+      if (!oneWay) {
+        setTravelAuto("failed");
+        return;
+      }
+      setTravelKm(Math.round(oneWay.km * 2 * 10) / 10);
+      setTravelMinutes(Math.round(oneWay.minutes * 2));
+      setTravelAuto("ok");
+    });
+    return () => { alive = false; };
+    // Once per popup open — the address is fixed for the job.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Readings prefill from the job's affected-areas register — one row per
   // wet room/cabinet, percent blank until the meter's been in it.
   const [readings, setReadings] = useState<ReadingRow[]>(
@@ -891,6 +962,8 @@ function NewVisitModal({ id, visitNumber, areas, onClose }: { id: number; visitN
       visitedAt,
       workDone: workDone.trim(),
       minutesOnSite: Math.max(0, Math.round(minutesOnSite)),
+      travelKm: Math.max(0, Math.round(travelKm * 10) / 10),
+      travelMinutes: Math.max(0, Math.round(travelMinutes)),
       tempC: numOrNull(tempC),
       rhPercent: numOrNull(rhPercent),
       fansRunning: Math.max(0, Math.round(fansRunning)),
@@ -931,6 +1004,44 @@ function NewVisitModal({ id, visitNumber, areas, onClose }: { id: number; visitN
               <input id="nv-rh" type="number" min={0} max={100} className={inputCls} value={rhPercent} onChange={(e) => setRhPercent(e.target.value)} placeholder="55" />
             </div>
           </div>
+        </div>
+
+        <div className="mt-4 border-[1.5px] border-charcoal bg-creamlight p-3">
+          <p className={labelCls}>Travel this visit — bills itself on the report</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="nv-tkm" className="text-xs font-semibold text-charcoal/70">Round trip (km)</label>
+              <input
+                id="nv-tkm"
+                type="number"
+                min={0}
+                step={0.1}
+                className={inputCls}
+                value={travelKm || ""}
+                onChange={(e) => setTravelKm(Math.max(0, Number(e.target.value) || 0))}
+                placeholder="0"
+              />
+            </div>
+            <div>
+              <label htmlFor="nv-tmin" className="text-xs font-semibold text-charcoal/70">On the road (minutes)</label>
+              <input
+                id="nv-tmin"
+                type="number"
+                min={0}
+                step={1}
+                className={inputCls}
+                value={travelMinutes || ""}
+                onChange={(e) => setTravelMinutes(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+                placeholder="0"
+              />
+            </div>
+          </div>
+          <p className="mt-1.5 text-xs text-charcoal/60">
+            {travelAuto === "loading" && "Working out the drive from the flood address…"}
+            {travelAuto === "ok" && "Worked out automatically (there and back) — tweak it if you drove a different way."}
+            {travelAuto === "failed" && "Couldn't work out the drive automatically — type the km and minutes in."}
+            {travelAuto === "idle" && (address.trim().length < 4 ? "Add the flood property address above and this fills itself in." : "Set to 0 for no travel charge this visit.")}
+          </p>
         </div>
 
         <div className="mt-4">
@@ -1125,7 +1236,15 @@ function ReportForm({
     saturdayHours, sundayHours, travelKm, travelHours, adminCharged, reportCharged,
     fans, fanDays, inspectionCharged, returnCleanM2, returnCleanDate, antimicroAreas, summary, workDone, readings, insurerNotes,
   };
-  const { lines, total } = floodReportCharges(fields, data.prices);
+  // Logged visits bill their own travel — the live total counts every trip
+  // as it's logged (29 Nov 2026, Benji: "each visit is more travel fees").
+  const visitsQ = trpc.admin.floodVisits.useQuery({ id: data.lead.id });
+  const visitTravel: FloodVisitTravel[] = ((visitsQ.data ?? []) as FloodVisitLike[]).map((v) => ({
+    visitedAt: v.visitedAt,
+    travelKm: v.travelKm ?? 0,
+    travelMinutes: v.travelMinutes ?? 0,
+  }));
+  const { lines, total } = floodReportCharges(fields, data.prices, visitTravel);
   const dirty = JSON.stringify(fields) !== savedSnapshot;
   const hasSaved = savedSnapshot !== null;
 
@@ -1273,6 +1392,9 @@ function ReportForm({
               <input id="fr-thr" type="number" min={0} step={0.5} className={inputCls} value={travelHours} onChange={(e) => setTravelHours(Math.max(0, num(e.target.valueAsNumber)))} />
             </div>
           </div>
+          <p className="-mt-3 text-xs text-charcoal/60">
+            First attendance only — every logged return visit bills its own travel automatically from the visit log below.
+          </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <span className={labelCls}>Admin fee</span>
@@ -1324,7 +1446,7 @@ function ReportForm({
           </div>
           <FloodWorkOrder id={data.lead.id} number={data.lead.workOrderNumber} doc={data.lead.workOrderDoc} />
           <FloodPhotos id={data.lead.id} />
-          <FloodVisits id={data.lead.id} areas={affectedAreas.filter((a) => a.name.trim().length > 0)} />
+          <FloodVisits id={data.lead.id} areas={affectedAreas.filter((a) => a.name.trim().length > 0)} address={propertyAddress} />
           <div>
             <label htmlFor="fr-summary" className={labelCls}>What we found</label>
             <textarea id="fr-summary" className={`${inputCls} min-h-20`} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Water through the kitchen and hallway from a burst flexi hose under the sink. Source stopped before arrival. Carpet and underlay saturated, no wall damage visible…" />

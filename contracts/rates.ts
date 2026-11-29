@@ -418,9 +418,18 @@ export interface FloodReportInput {
 
 export type FloodPrices = ReturnType<typeof floodPrices>;
 
+/** Travel for one logged return visit (29 Nov 2026, Benji: "each visit is
+ *  more travel fees") — round-trip km and road minutes for that trip out. */
+export interface FloodVisitTravel {
+  visitedAt: string; // yyyy-mm-dd
+  travelKm: number;
+  travelMinutes: number;
+}
+
 export function floodReportCharges(
   input: FloodReportInput,
   prices: FloodPrices,
+  visits?: FloodVisitTravel[],
 ): { lines: { label: string; amount: number }[]; total: number } {
   const lines: { label: string; amount: number }[] = [];
   const techs = Math.max(1, Math.round(input.technicians));
@@ -492,6 +501,21 @@ export function floodReportCharges(
     lines.push({
       label: `Travel — technician time on the road (${travelHours}h)`,
       amount: round(travelHours * prices.travelTechPerHour),
+    });
+  }
+  // Return visits bill their own travel — one line per trip, dated, so the
+  // assessor sees every drive out, not a lump sum (29 Nov 2026, Benji).
+  for (const v of visits ?? []) {
+    const km = Math.max(0, v.travelKm || 0);
+    const hours = Math.round((Math.max(0, v.travelMinutes || 0) / 60) * 10) / 10;
+    if (km <= 0 && hours <= 0) continue;
+    const when = new Date(`${v.visitedAt}T12:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
+    const bits: string[] = [];
+    if (km > 0) bits.push(`${km} km round trip`);
+    if (hours > 0) bits.push(`${hours}h on the road`);
+    lines.push({
+      label: `Return visit travel — ${when} — ${bits.join(" + ")}`,
+      amount: round(km * prices.travelPerKm + hours * prices.travelTechPerHour),
     });
   }
   if (input.adminCharged) {
