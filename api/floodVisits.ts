@@ -123,6 +123,7 @@ export function floodVisitTravel(v: FloodVisit): FloodVisitTravel {
     travelKm: v.travelKm,
     travelMinutes: v.travelMinutes,
     technicians: v.technicians,
+    minutesOnSite: v.minutesOnSite,
     extractedWater: v.checks.extractedWater,
   };
 }

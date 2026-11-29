@@ -360,8 +360,9 @@ export const FLOOD_RATES = {
   // No longer keyed to BFYB's $41 — they don't hire fans in Armidale.
   fanPerDay: 45, // drying fans, per fan per day
   // 29 Nov 2026 late (owner call): EVERY logged return visit bills at least
-  // $150 — travel counts toward the minimum. BFYB's equivalent is their
-  // $289 minimum callout hitting every single visit; ours is cheaper AND
+  // $150 — on-site time (per operator, day's labour band) and travel count
+  // toward it, like BFYB's hourly shape. Their equivalent is the $289
+  // minimum callout hitting every single visit; ours is cheaper AND
   // profitable for a moisture-reading run.
   visitMinimum: 150, // per logged return visit, minimum
   travelPerKm: 1.1, // 1.30 × 0.85 — distance from Armidale, insurer-itemised
@@ -436,16 +437,21 @@ export interface FloodReportInput {
 
 export type FloodPrices = ReturnType<typeof floodPrices>;
 
-/** Travel for one logged return visit (29 Nov 2026, Benji: "each visit is
- *  more travel fees") — round-trip km and road minutes for that trip out. */
+/** Travel + time for one logged return visit (29 Nov 2026, Benji: "each
+ *  visit is more travel fees") — round-trip km and road minutes for that
+ *  trip out, plus the minutes spent on site. */
 export interface FloodVisitTravel {
   visitedAt: string; // yyyy-mm-dd
   travelKm: number;
   travelMinutes: number;
-  /** Operators who made the trip — road time bills PER OPERATOR, km once
-   *  for the van (29 Nov 2026, Benji: "if it's one operator traveling
-   *  there or 2"). */
+  /** Operators who made the trip — on-site time and road time bill PER
+   *  OPERATOR, km once for the van (29 Nov 2026, Benji: "if it's one
+   *  operator traveling there or 2"). */
   technicians?: number;
+  /** Minutes spent on site this visit — bills per operator at the day's
+   *  labour band, Sat/Sun auto by visit date (29 Nov 2026 late, Benji:
+   *  "it should be like BFYB per hour after the initial"). */
+  minutesOnSite?: number;
   /** Suction machine pulled more water on this visit — bills
    *  prices.reextractPerVisit (29 Nov 2026, Benji: re-extraction gets
    *  charged to the total). */
@@ -540,34 +546,38 @@ export function floodReportCharges(
       amount: round(techs * travelHours * prices.travelTechPerHour),
     });
   }
-  // Return visits: EVERY logged trip bills at least the visit minimum —
-  // travel counts toward it (29 Nov 2026 late, Benji: "each visit should
-  // be $150 minimum"). BFYB's shape is their $289 minimum callout landing
-  // on every single visit; ours does the same job cheaper. km is charged
-  // once for the van; road time multiplies per operator.
+  // Return visits bill BFYB's per-hour shape (29 Nov 2026 late, Benji:
+  // "it should be like BFYB per hour after the initial"): time ON SITE
+  // bills per operator at the day's labour band (Sat/Sun auto by visit
+  // date), plus travel — km once for the van, road time per operator —
+  // and every logged visit floors at the $150 visit minimum (their $289
+  // every-visit shape, ours cheaper AND still profitable).
   const visitMin = prices.visitMinimum ?? FLOOD_RATES.visitMinimum;
   for (const v of visits ?? []) {
     const km = Math.max(0, v.travelKm || 0);
-    const hours = Math.round((Math.max(0, v.travelMinutes || 0) / 60) * 10) / 10;
+    const roadH = Math.round((Math.max(0, v.travelMinutes || 0) / 60) * 10) / 10;
+    const siteH = Math.round((Math.max(0, v.minutesOnSite || 0) / 60) * 10) / 10;
     const ops = Math.max(1, Math.round(v.technicians ?? 1));
-    const when = new Date(`${v.visitedAt}T12:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
+    const date = new Date(`${v.visitedAt}T12:00:00`);
+    const when = date.toLocaleDateString("en-AU", { day: "numeric", month: "short" });
+    const dow = date.getDay();
+    const band = dow === 0 ? prices.labourSunday : dow === 6 ? prices.labourSaturday : prices.labourPerHour;
     const bits: string[] = [];
-    if (km > 0) bits.push(`${km} km round trip`);
-    if (hours > 0) bits.push(ops > 1 ? `${ops} operators × ${hours}h on the road` : `${hours}h on the road`);
-    const travel = round(km * prices.travelPerKm + hours * ops * prices.travelTechPerHour);
-    if (travel >= visitMin) {
-      lines.push({
-        label: `Return visit travel — ${when} — ${bits.join(" + ")}`,
-        amount: travel,
-      });
-    } else {
-      lines.push({
-        label: bits.length > 0
-          ? `Return visit — ${when} — attendance & moisture readings, ${bits.join(" + ")} (visit minimum)`
-          : `Return visit — ${when} — attendance & moisture readings (visit minimum)`,
-        amount: visitMin,
-      });
+    if (siteH > 0) {
+      const rateNote = dow === 0 ? " (Sunday rate)" : dow === 6 ? " (Saturday rate)" : "";
+      bits.push(ops > 1 ? `${ops} operators × ${siteH}h on site${rateNote}` : `${siteH}h on site${rateNote}`);
     }
+    if (km > 0) bits.push(`${km} km round trip`);
+    if (roadH > 0) bits.push(ops > 1 ? `${ops} operators × ${roadH}h on the road` : `${roadH}h on the road`);
+    const work = round(siteH * ops * band + km * prices.travelPerKm + roadH * ops * prices.travelTechPerHour);
+    lines.push({
+      label: work >= visitMin
+        ? `Return visit — ${when} — ${bits.join(" + ")}`
+        : bits.length > 0
+          ? `Return visit — ${when} — ${bits.join(" + ")} (visit minimum)`
+          : `Return visit — ${when} — attendance & moisture readings (visit minimum)`,
+      amount: Math.max(visitMin, work),
+    });
     // Re-extraction on a monitoring visit bills its own flat line ON TOP of
     // the visit minimum — the "?? FLOOD_RATES" guard covers reports saved
     // before the rate existed.

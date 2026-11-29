@@ -848,8 +848,8 @@ function FloodVisits({ id, areas, address }: { id: number; areas: { name: string
       </div>
       <p className="mt-0.5 text-xs text-charcoal/60">
         Log every return — readings, checklist, meter &amp; thermal photos. They print
-        as the drying log in the insurer report. Every logged visit bills at least
-        the ${FLOOD_RATES.visitMinimum} minimum (travel counts toward it). {list.length} visit{list.length === 1 ? "" : "s"} logged.
+        as the drying log in the insurer report. Every visit bills time on site
+        (hourly, per operator) + travel, floored at the ${FLOOD_RATES.visitMinimum} minimum. {list.length} visit{list.length === 1 ? "" : "s"} logged.
       </p>
       {collected && (
         <p className="mt-2 border-[1.5px] border-[#15803D] bg-[#F0FDF4] px-3 py-2 text-xs font-bold text-[#15803D]">
@@ -1135,7 +1135,7 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
             <input id="nv-date" type="date" className={inputCls} value={visitedAt} onChange={(e) => setVisitedAt(e.target.value)} />
           </div>
           <div>
-            <label htmlFor="nv-mins" className={labelCls}>Minutes on site</label>
+            <label htmlFor="nv-mins" className={labelCls}>Minutes on site — bills hourly</label>
             <input id="nv-mins" type="number" min={0} max={600} className={inputCls} value={minutesOnSite || ""} onChange={(e) => setMinutesOnSite(Math.max(0, Math.round(Number(e.target.value) || 0)))} placeholder="e.g. 20" />
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -1194,7 +1194,7 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
               />
             </div>
           </div>
-          <p className="mt-1 text-[11px] text-charcoal/50">km bills once for the van — road time bills per operator. Every logged visit bills at least the ${FLOOD_RATES.visitMinimum} minimum, even with no travel.</p>
+          <p className="mt-1 text-[11px] text-charcoal/50">km bills once for the van — road time bills per operator. Visit total (time on site + travel) floors at the ${FLOOD_RATES.visitMinimum} minimum, even with nothing logged.</p>
           <p className="mt-1.5 text-xs text-charcoal/60">
             {travelAuto === "loading" && "Working out the drive from the flood address…"}
             {travelAuto === "ok" && "Worked out automatically (there and back) — tweak it if you drove a different way."}
@@ -1396,14 +1396,16 @@ function ReportForm({
     saturdayHours, sundayHours, travelKm, travelHours, adminCharged, reportCharged,
     fans, fanDays, inspectionCharged, extractionCallout, returnCleanM2, returnCleanDate, antimicroAreas, summary, workDone, readings, insurerNotes,
   };
-  // Logged visits bill their own travel — the live total counts every trip
-  // as it's logged (29 Nov 2026, Benji: "each visit is more travel fees").
+  // Logged visits bill per hour on site + travel — the live total counts
+  // every trip as it's logged (29 Nov 2026, Benji: per-hour like BFYB
+  // after the initial, $150 floor per visit).
   const visitsQ = trpc.admin.floodVisits.useQuery({ id: data.lead.id });
   const visitTravel: FloodVisitTravel[] = ((visitsQ.data ?? []) as FloodVisitLike[]).map((v) => ({
     visitedAt: v.visitedAt,
     travelKm: v.travelKm ?? 0,
     travelMinutes: v.travelMinutes ?? 0,
     technicians: v.technicians ?? 1,
+    minutesOnSite: v.minutesOnSite ?? 0,
     extractedWater: v.checks?.extractedWater ?? false,
   }));
   const { lines, total } = floodReportCharges(fields, data.prices, visitTravel);
@@ -1564,7 +1566,7 @@ function ReportForm({
             </div>
           </div>
           <p className="-mt-3 text-xs text-charcoal/60">
-            First attendance only — road time multiplies by the Technicians count above. Every logged return visit bills its own travel automatically from the visit log below, with a ${FLOOD_RATES.visitMinimum} minimum per visit.
+            First attendance only — road time multiplies by the Technicians count above. Every logged return visit bills its own time on site (hourly) + travel automatically from the visit log below, with a ${FLOOD_RATES.visitMinimum} minimum per visit.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
