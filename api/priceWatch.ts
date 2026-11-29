@@ -43,6 +43,13 @@ export const PRICE_WATCH_KEY = "bfyb_price_watch";
 // The live competitor model every quote prices from — written by the daily
 // check whenever BFYB move a number. Falls back to BFYB_MODEL in rates.ts.
 export const BFYB_LIVE_MODEL_KEY = "bfyb_model_live";
+// Owner-requested pause on the drying-fan checks. Fans are a flat $45 ($1
+// under Hubbed Hire Armidale) and no longer track BFYB, so the fan drift
+// line and the 15%-under margin row would nag every morning. Settings row
+// holds a Sydney resume date (yyyy-mm-dd); checks skip until then, then
+// resume automatically. Owner asked 29 Nov 2026: "stop the drying fans
+// price watch until next Monday".
+export const FAN_WATCH_RESUME_KEY = "fan_watch_resume";
 
 // Every daily check is archived here as dated JSON — the raw BFYB config
 // plus our report. That's the standing evidence file behind every "checked
@@ -304,6 +311,8 @@ export async function runPriceWatch(): Promise<PriceWatchReport> {
   const liveRates = await loadRates();
   const margins: PriceWatchMargin[] = [];
   const currentModel = await loadBfybModel();
+  const fanResumeRow = await getSettings([FAN_WATCH_RESUME_KEY]);
+  const fanWatchPaused = sydneyDateKey() < (fanResumeRow[FAN_WATCH_RESUME_KEY] ?? "");
   let effectiveModel = currentModel;
   let modelUpdated = false;
 
@@ -369,7 +378,8 @@ export async function runPriceWatch(): Promise<PriceWatchReport> {
     expect("Stain product", extraOf("stain"), currentModel.extras.stain);
     expect("Anti-microbial", extraOf("antimicro"), currentModel.extras.antimicro);
     expect("Pre-vacuum per room", extraOf("prevac"), currentModel.extras.prevacPerRoom);
-    expect("Fan hire", extraOf("fanHire"), currentModel.extras.fanPerDay);
+    if (!fanWatchPaused)
+      expect("Fan hire", extraOf("fanHire"), currentModel.extras.fanPerDay);
     // Flea treatment is still captured into the live model above, but we don't
     // offer it — no drift email until we add the service.
   } else {
@@ -564,7 +574,8 @@ export async function runPriceWatch(): Promise<PriceWatchReport> {
           effectiveModel.flood.extractionTwo,
         ),
       );
-      margins.push(row("Drying fan per day", ours.fanPerDay, effectiveModel.extras.fanPerDay));
+      if (!fanWatchPaused)
+        margins.push(row("Drying fan per day", ours.fanPerDay, effectiveModel.extras.fanPerDay));
     }
   }
 
