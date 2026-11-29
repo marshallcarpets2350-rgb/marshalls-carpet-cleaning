@@ -9,6 +9,7 @@
  */
 import type PDFDocumentT from "pdfkit";
 import { BUSINESS, money as moneyFmt, type FloodPrices } from "@contracts/rates";
+import { FLOOD_PROTOCOL_STAGES, protocolItemsFor, WATER_CATEGORIES, type FloodProtocolState } from "@contracts/floodProtocol";
 import { bookingReference, type FloodRequest, type LeadRow } from "./messages";
 import { BRAND, brandLogo } from "./brand";
 import type { FloodVisit } from "./floodVisits";
@@ -57,6 +58,7 @@ export interface FloodReportData {
   returnCleanDate?: string; // yyyy-mm-dd the crew went back for the recovery clean (added 17 Nov 2026)
   antimicroAreas?: number; // anti-microbial areas treated on the return visit
   affectedAreas?: { name: string; detail: string }[]; // rooms/cabinets hit by the water (added 29 Nov 2026, Benji)
+  contentsDamage?: { item: string; detail: string }[]; // contents the water damaged — bed legs, furniture etc (added 29 Nov 2026, Benji)
   summary: string; // what we found on arrival
   workDone: string; // extraction, drying, treatment
   readings: string; // moisture readings / drying status
@@ -85,6 +87,7 @@ export async function floodReportPdfBuffer(
   total: number,
   photos: ReportPhoto[] = [],
   visits: FloodVisit[] = [],
+  protocol?: FloodProtocolState | null,
 ): Promise<Buffer> {
   const PDF = await loadPdfKit();
   const ref = bookingReference({ id: lead.id } as never);
@@ -157,6 +160,51 @@ export async function floodReportPdfBuffer(
         doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal)
           .text(safe(a.detail.trim() ? `${a.name} — ${a.detail}` : a.name), MARGIN + 12, y, { width: CONTENT_W - 24 });
         y = doc.y + 3;
+      }
+      y += 8;
+    }
+
+    // ── Contents damage — furniture/belongings the water touched
+    //    (29 Nov 2026, Benji: "photos of damage on bed stands, bed legs").
+    //    Itemised for the assessor's contents claim; photos print at the
+    //    end of this report.
+    const contents = (report.contentsDamage ?? []).filter((c) => c && typeof c.item === "string" && c.item.trim());
+    if (contents.length > 0) {
+      if (y > PAGE_H - 160) { doc.addPage(); y = MARGIN; }
+      doc.font("Helvetica-Bold").fontSize(11).fillColor(BRAND.blue).text("Contents damage noted", MARGIN, y, { width: CONTENT_W });
+      y = doc.y + 6;
+      for (const c of contents) {
+        if (y > PAGE_H - 80) { doc.addPage(); y = MARGIN; }
+        doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal)
+          .text(safe(c.detail.trim() ? `${c.item} — ${c.detail}` : c.item), MARGIN + 12, y, { width: CONTENT_W - 24 });
+        y = doc.y + 3;
+      }
+      y += 8;
+    }
+
+    // ── Safety & occupant measures — the on-site protocol ticks, so the
+    //    assessor sees duty-of-care was followed (water category, occupant
+    //    warnings, containment, cord safety) with the dates they happened.
+    if (protocol && (protocol.waterCategory || Object.keys(protocol.ticks).length > 0)) {
+      if (y > PAGE_H - 200) { doc.addPage(); y = MARGIN; }
+      doc.font("Helvetica-Bold").fontSize(11).fillColor(BRAND.blue).text("Safety & occupant measures", MARGIN, y, { width: CONTENT_W });
+      y = doc.y + 6;
+      const cat = WATER_CATEGORIES.find((c) => c.value === protocol.waterCategory);
+      if (cat) {
+        doc.font("Helvetica-Bold").fontSize(10).fillColor(BRAND.charcoal)
+          .text(safe(`Water category on arrival: ${cat.label} (${cat.hint})`), MARGIN + 12, y, { width: CONTENT_W - 24 });
+        y = doc.y + 4;
+      }
+      for (const stage of FLOOD_PROTOCOL_STAGES) {
+        const done = protocolItemsFor(stage, protocol.waterCategory).filter((i) => protocol.ticks[i.key]);
+        if (done.length === 0) continue;
+        for (const i of done) {
+          if (y > PAGE_H - 80) { doc.addPage(); y = MARGIN; }
+          const when = new Date(protocol.ticks[i.key]).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
+          doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal)
+            .text(safe(`- ${i.label} (${when})`), MARGIN + 12, y, { width: CONTENT_W - 24 });
+          y = doc.y + 3;
+        }
       }
       y += 8;
     }

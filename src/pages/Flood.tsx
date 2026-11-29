@@ -217,6 +217,63 @@ export default function Flood() {
           </div>
         </section>
 
+        {/* ============ staying in the house ============ */}
+        <section className="border-t-[1.5px] border-charcoal bg-creamlight py-14 md:py-20">
+          <div className="mx-auto max-w-6xl px-4 md:px-6">
+            <p className="text-sm font-bold uppercase tracking-widest text-forest">While we work</p>
+            <h2 className="mt-2 font-display text-3xl font-black text-charcoal md:text-5xl">
+              Can you stay in the house?
+            </h2>
+            <p className="mt-3 max-w-2xl text-charcoal/75">
+              Almost always, yes — you don't move out for a flooded bedroom or
+              lounge. The wet rooms are off-limits while we work and while the
+              dryers run, but the rest of the house stays liveable.
+            </p>
+            <div className="mt-8 grid gap-5 md:grid-cols-2">
+              <div className="border-[1.5px] border-charcoal bg-background p-5">
+                <p className="font-bold text-charcoal">We move the furniture</p>
+                <p className="mt-1 text-sm leading-relaxed text-charcoal/75">
+                  Beds, drawers and wardrobes come off the wet carpet onto
+                  blocks, or into a dry room — that's part of the job, not an
+                  extra. Anything the water has damaged (swollen bed legs,
+                  lifting veneer, soaked boxes) gets photographed and itemised
+                  in your report, so your insurer's contents claim has the
+                  evidence it needs.
+                </p>
+              </div>
+              <div className="border-[1.5px] border-charcoal bg-background p-5">
+                <p className="font-bold text-charcoal">The drying days are loud</p>
+                <p className="mt-1 text-sm leading-relaxed text-charcoal/75">
+                  The fans run around the clock for one to three days and they
+                  aren't quiet — most families just shuffle into the dry rooms.
+                  Cords and hoses are taped down or routed out of the way so
+                  kids and pets stay safe around the gear.
+                </p>
+              </div>
+              <div className="border-[1.5px] border-charcoal bg-background p-5">
+                <p className="font-bold text-charcoal">Sewage or stormwater is different</p>
+                <p className="mt-1 text-sm leading-relaxed text-charcoal/75">
+                  If the water's come from a sewer, toilet or stormwater,
+                  nobody sleeps in the affected rooms until they're sanitised
+                  and verified dry — especially kids, older family and anyone
+                  with asthma. We'll tell you plainly on arrival which rooms
+                  are off-limits.
+                </p>
+              </div>
+              <div className="border-[1.5px] border-charcoal bg-background p-5">
+                <p className="font-bold text-charcoal">If you genuinely can't stay</p>
+                <p className="mt-1 text-sm leading-relaxed text-charcoal/75">
+                  Most home and landlord policies cover temporary accommodation
+                  when bedrooms are unusable — that's the insurer's call, and
+                  our moisture readings, photos and drying log are exactly what
+                  they use to approve it. Renting? Loop your agent in from the
+                  start and the decisions run through them.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* ============ how flood pricing works ============ */}
         <section className="border-t-[1.5px] border-charcoal py-14 md:py-20">
           <div className="mx-auto max-w-6xl px-4 md:px-6">

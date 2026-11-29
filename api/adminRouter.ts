@@ -1105,6 +1105,12 @@ export const adminRouter = createRouter({
           .array(z.object({ name: z.string().trim().min(1).max(80), detail: z.string().trim().max(160) }))
           .max(30)
           .optional(),
+        // 29 Nov 2026 (Benji): contents the water damaged — bed legs,
+        // furniture — itemised for the assessor's contents claim.
+        contentsDamage: z
+          .array(z.object({ item: z.string().trim().min(1).max(80), detail: z.string().trim().max(160) }))
+          .max(40)
+          .optional(),
       }),
     )
     .mutation(async ({ input }) => {
@@ -1141,6 +1147,7 @@ export const adminRouter = createRouter({
         returnCleanDate: input.returnCleanDate || undefined,
         antimicroAreas: input.antimicroAreas ?? 0,
         affectedAreas: (input.affectedAreas ?? []).filter((a) => a.name.trim().length > 0),
+        contentsDamage: (input.contentsDamage ?? []).filter((c) => c.item.trim().length > 0),
         summary: input.summary,
         workDone: input.workDone,
         readings: input.readings,
@@ -1190,7 +1197,8 @@ export const adminRouter = createRouter({
           caption: `${day} · ${p.kind === "meter" ? "moisture meter" : p.kind === "thermal" ? "thermal" : "visit photo"}`,
         }));
       });
-      const pdf = await floodReportPdfBuffer(lead, (parsed.flood as never) ?? null, report, lines, total, [...photos, ...visitPhotos], visits);
+      const protocol = await getFloodProtocol(lead.id);
+      const pdf = await floodReportPdfBuffer(lead, (parsed.flood as never) ?? null, report, lines, total, [...photos, ...visitPhotos], visits, protocol);
       const em = floodReportEmail(lead as never, total, report.attendedAt);
       const ref = bookingReference(lead as never);
       await sendMail(smtp, lead.email, em.subject, em.text, [

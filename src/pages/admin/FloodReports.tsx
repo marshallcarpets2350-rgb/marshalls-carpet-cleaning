@@ -79,6 +79,7 @@ function snapshotOf(r: Omit<ReportFields, "propertyAddress">, propertyAddress: s
   return {
     propertyAddress,
     affectedAreas: (r.affectedAreas ?? []).map((a) => ({ name: a.name, detail: a.detail })),
+    contentsDamage: (r.contentsDamage ?? []).map((c) => ({ item: c.item, detail: c.detail })),
     attendedAt: r.attendedAt,
     technicians: r.technicians,
     standardHours: r.standardHours,
@@ -1366,6 +1367,7 @@ function ReportForm({
   const r = data.report;
   const [propertyAddress, setPropertyAddress] = useState(data.lead.address ?? "");
   const [affectedAreas, setAffectedAreas] = useState<AreaRow[]>(r?.affectedAreas ?? []);
+  const [contentsDamage, setContentsDamage] = useState<ContentRow[]>(r?.contentsDamage ?? []);
   const [attendedAt, setAttendedAt] = useState(r?.attendedAt ?? todayIso());
   const [technicians, setTechnicians] = useState(r?.technicians ?? 1);
   const [standardHours, setStandardHours] = useState(r?.standardHours ?? 0);
@@ -1391,7 +1393,7 @@ function ReportForm({
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(r ? JSON.stringify(snapshotOf(r, data.lead.address ?? "")) : null);
 
   const fields: ReportFields = {
-    propertyAddress, affectedAreas,
+    propertyAddress, affectedAreas, contentsDamage,
     attendedAt, technicians, standardHours, afterHoursHours,
     saturdayHours, sundayHours, travelKm, travelHours, adminCharged, reportCharged,
     fans, fanDays, inspectionCharged, extractionCallout, returnCleanM2, returnCleanDate, antimicroAreas, summary, workDone, readings, insurerNotes,
@@ -1507,6 +1509,50 @@ function ReportForm({
               onClick={() => setAffectedAreas([...affectedAreas, { name: "", detail: "" }])}
             >
               + Add an area (room, cabinet, hallway…)
+            </button>
+          </div>
+
+          <div className="border-[1.5px] border-charcoal bg-creamlight p-4">
+            <p className="font-bold text-charcoal">Contents damage</p>
+            <p className="mt-0.5 text-xs text-charcoal/60">
+              Belongings the water damaged — bed legs, furniture, rugs, boxes on the floor. Itemised for the insurer's contents claim; take the photos into Job photos below.
+            </p>
+            {contentsDamage.length > 0 && (
+              <div className="mt-3 space-y-2">
+                {contentsDamage.map((c, i) => (
+                  <div key={i} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                    <input
+                      className={`${inputCls} flex-1`}
+                      value={c.item}
+                      onChange={(e) => setContentsDamage(contentsDamage.map((x, j) => (j === i ? { ...x, item: e.target.value } : x)))}
+                      placeholder="Item — e.g. Bed frame, main bedroom"
+                      aria-label={`Contents item ${i + 1}`}
+                    />
+                    <input
+                      className={`${inputCls} flex-1`}
+                      value={c.detail}
+                      onChange={(e) => setContentsDamage(contentsDamage.map((x, j) => (j === i ? { ...x, detail: e.target.value } : x)))}
+                      placeholder="Damage — e.g. legs swollen, veneer lifting"
+                      aria-label={`Contents item ${i + 1} damage`}
+                    />
+                    <button
+                      type="button"
+                      className="text-lg font-black text-charcoal/40 hover:text-destructive"
+                      aria-label={`Remove contents item ${i + 1}`}
+                      onClick={() => setContentsDamage(contentsDamage.filter((_, j) => j !== i))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              className="mt-2 text-xs font-bold text-forest underline"
+              onClick={() => setContentsDamage([...contentsDamage, { item: "", detail: "" }])}
+            >
+              + Add a damaged item (bed, drawers, lounge…)
             </button>
           </div>
 
@@ -1662,7 +1708,7 @@ function ReportForm({
               type="button"
               className="btn-pill mt-5 w-full disabled:cursor-not-allowed disabled:opacity-40"
               disabled={total <= 0 || save.isPending}
-              onClick={() => save.mutate({ id: data.lead.id, ...fields, affectedAreas: fields.affectedAreas.filter((a) => a.name.trim().length > 0) })}
+              onClick={() => save.mutate({ id: data.lead.id, ...fields, affectedAreas: fields.affectedAreas.filter((a) => a.name.trim().length > 0), contentsDamage: fields.contentsDamage.filter((c) => c.item.trim().length > 0) })}
             >
               {save.isPending ? "Saving…" : r ? "Save changes" : "Save report"}
             </button>
@@ -1733,9 +1779,17 @@ interface AreaRow {
   detail: string;
 }
 
+/** One damaged belonging — bed frame, drawers, lounge… (29 Nov 2026,
+ *  Benji: photos/notes of damage on bed stands, bed legs etc). */
+interface ContentRow {
+  item: string;
+  detail: string;
+}
+
 interface ReportFields {
   propertyAddress: string;
   affectedAreas: AreaRow[];
+  contentsDamage: ContentRow[];
   attendedAt: string;
   technicians: number;
   standardHours: number;
