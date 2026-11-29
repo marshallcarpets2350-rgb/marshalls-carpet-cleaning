@@ -1545,10 +1545,17 @@ function ReportForm({
   const dirty = JSON.stringify(fields) !== savedSnapshot;
   const hasSaved = savedSnapshot !== null;
 
+  const [saveNote, setSaveNote] = useState("");
   const save = trpc.admin.saveFloodReport.useMutation({
-    onSuccess: async () => {
+    onSuccess: async (res) => {
       setSavedSnapshot(JSON.stringify(fields));
+      setSaveNote(
+        res.lockedTotal != null
+          ? `Report saved ✓ — the invoice stays at ${money(res.lockedTotal)} (already sent). Nothing re-priced.`
+          : "",
+      );
       await utils.admin.listLeads.invalidate();
+      await utils.admin.floodReportData.invalidate({ id: data.lead.id });
     },
   });
   const email = trpc.admin.emailFloodReport.useMutation({
@@ -1560,6 +1567,13 @@ function ReportForm({
 
   const num = (v: number) => (Number.isFinite(v) ? v : 0);
   const canEmail = hasSaved && !dirty && Boolean(data.lead.email);
+  // Invoiced? The money's frozen at whatever the invoice says — saving the
+  // report must never re-price a job the customer's already been billed for
+  // (29 Nov 2026: MCC-30002 silently inflated $360 → $766 exactly this way).
+  const invoicedAt = data.lead.invoiceSentAt ? new Date(data.lead.invoiceSentAt) : null;
+  const lockedTotal = invoicedAt ? data.lead.total : null;
+  const invoicedTotalDiffers =
+    lockedTotal !== null && Math.round(lockedTotal * 100) !== Math.round(total * 100);
 
   return (
     <div>
@@ -1845,8 +1859,14 @@ function ReportForm({
             </ul>
             <div className="mt-4 flex items-center justify-between border-t-[1.5px] border-charcoal pt-3">
               <span className="font-display text-lg font-black text-charcoal">Total</span>
-              <span className="font-display text-2xl font-black text-forest">{money(total)}</span>
+              <span className="font-display text-2xl font-black text-forest">{money(lockedTotal ?? total)}</span>
             </div>
+            {lockedTotal !== null && (
+              <p className="mt-2 border-[1.5px] border-[#B45309] bg-[#FFFBEB] p-2 text-xs font-semibold text-[#B45309]">
+                Invoice already sent{invoicedAt ? ` (${invoicedAt.toLocaleDateString("en-AU", { day: "numeric", month: "short" })})` : ""} — the total's frozen at {money(lockedTotal)}. Saving the report won't change it.
+                {invoicedTotalDiffers && <> Your changes work out to {money(total)} at today's rates.</>}
+              </p>
+            )}
             <p className="mt-2 text-xs text-charcoal/50">
               Published rates: {money(data.prices.labourPerHour)}/hr M–F · {money(data.prices.labourAfterHours)}/hr after-hours · {money(data.prices.labourSaturday)}/hr Sat · {money(data.prices.labourSunday)}/hr Sun · {money(data.prices.fanPerDay)}/fan/day · {money(data.prices.inspection)} inspection · ${data.prices.travelPerKm.toFixed(2)}/km + {money(data.prices.travelTechPerHour)}/hr travel · {money(data.prices.adminFee)} admin · {money(data.prices.reportFee)} report · {money(data.prices.returnCleanPerM2)}/m² recovery clean · {money(data.prices.antimicroPerArea)}/area anti-microbial
             </p>
@@ -1858,6 +1878,32 @@ function ReportForm({
             >
               {save.isPending ? "Saving…" : r ? "Save changes" : "Save report"}
             </button>
+            {saveNote && <p className="mt-2 text-xs font-semibold text-[#15803D]">{saveNote}</p>}
+            {save.isError && <p className="mt-2 text-xs font-semibold text-destructive">{save.error.message}</p>}
+            {lockedTotal !== null && invoicedTotalDiffers && (
+              <button
+                type="button"
+                className="mt-2 w-full border-[1.5px] border-[#B45309] bg-background px-4 py-2 text-xs font-bold text-[#B45309] disabled:cursor-not-allowed disabled:opacity-40"
+                disabled={save.isPending}
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      `Change the invoice from ${money(lockedTotal)} to ${money(total)}? Only do this if you've agreed the new amount with the customer — then resend the invoice so they're holding the right figure.`,
+                    )
+                  )
+                    return;
+                  save.mutate({
+                    id: data.lead.id,
+                    ...fields,
+                    affectedAreas: fields.affectedAreas.filter((a) => a.name.trim().length > 0),
+                    contentsDamage: fields.contentsDamage.filter((c) => c.item.trim().length > 0),
+                    repriceInvoiced: true,
+                  });
+                }}
+              >
+                Re-invoice at {money(total)} — they've agreed a new amount
+              </button>
+            )}
             <button
               type="button"
               className="mt-3 w-full border-[1.5px] border-charcoal bg-background px-4 py-2.5 font-bold text-charcoal disabled:cursor-not-allowed disabled:opacity-40"
@@ -1896,7 +1942,7 @@ function ReportForm({
               title={!data.lead.email ? "No customer email on this job" : !hasSaved ? "Save the report first" : dirty ? "Save your changes first" : undefined}
               onClick={() => invoice.mutate({ id: data.lead.id })}
             >
-              {invoice.isPending ? "Sending…" : `Invoice customer — ${money(total)}`}
+              {invoice.isPending ? "Sending…" : `Invoice customer — ${money(lockedTotal ?? total)}`}
             </button>
             {invoice.isError && <p className="mt-2 text-xs font-semibold text-destructive">{invoice.error.message}</p>}
             {invoice.isSuccess && invoice.data.invoice.sent && (

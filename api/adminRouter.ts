@@ -907,6 +907,7 @@ export const adminRouter = createRouter({
           suburb: lead.suburb,
           status: lead.status,
           total: lead.total,
+          invoiceSentAt: lead.invoiceSentAt,
           createdAt: lead.createdAt,
           workOrderNumber: booking.workOrderNumber ?? null,
           workOrderDoc: booking.workOrderDoc ?? null,
@@ -1111,6 +1112,9 @@ export const adminRouter = createRouter({
         insurerNotes: z.string().trim().max(4000),
         // Extra report recipients — agent, assessor (comma separated).
         ccEmails: z.string().trim().max(300).optional(),
+        // Owner-confirmed re-price of an already-invoiced job. Without this
+        // flag the invoiced total is frozen (29 Nov 2026 safety net).
+        repriceInvoiced: z.boolean().optional(),
         // 29 Nov 2026 (Benji): the property address + the affected-room
         // register every visit's readings key off.
         propertyAddress: z.string().trim().max(300).optional(),
@@ -1135,7 +1139,14 @@ export const adminRouter = createRouter({
       // every drive out shows as its own dated line (29 Nov 2026, Benji).
       const visits = (await getFloodVisits(lead.id)).map(floodVisitTravel);
       const { lines, total } = floodReportCharges(input, prices, visits);
-      if (total <= 0) {
+      // Invoiced job? The money is frozen at whatever the invoice says — a
+      // re-save must never silently change what the customer owes (29 Nov
+      // 2026: a re-save inflated MCC-30002 from the invoiced $360 to $766
+      // AFTER the invoice went out). Report content still saves; the bill
+      // only moves with the owner's explicit reprice flag.
+      const invoiced = lead.invoiceSentAt != null;
+      const reprice = input.repriceInvoiced === true;
+      if (total <= 0 && (!invoiced || reprice)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "Nothing to charge — add hours, fans or the inspection" });
       }
       let parsed: Record<string, unknown> = {};
@@ -1173,14 +1184,14 @@ export const adminRouter = createRouter({
         emailedAt: prev?.emailedAt,
       };
       parsed.floodReport = report;
-      parsed.breakdown = { lines, travelFee: 0, total };
+      if (!invoiced || reprice) parsed.breakdown = { lines, travelFee: 0, total };
       // The flood-property address lives on the lead row too — keep it in
       // sync when the form edits it (the PDF and invoices read lead.address).
       const newAddress = (input.propertyAddress ?? "").trim();
       await db.update(leads)
-        .set({ quoteJson: JSON.stringify(parsed), total, ...(newAddress && newAddress !== lead.address ? { address: newAddress } : {}) })
+        .set({ quoteJson: JSON.stringify(parsed), ...(!invoiced || reprice ? { total } : {}), ...(newAddress && newAddress !== lead.address ? { address: newAddress } : {}) })
         .where(eq(leads.id, input.id));
-      return { ok: true as const, total };
+      return { ok: true as const, total, lockedTotal: invoiced && !reprice ? lead.total : null };
     }),
 
   emailFloodReport: adminProcedure
@@ -1203,8 +1214,14 @@ export const adminRouter = createRouter({
       // Recompute the bill at send time with the report's own saved rates —
       // a visit logged after the last save still bills its travel, so the
       // emailed PDF always matches the visit log (29 Nov 2026, Benji).
-      const { lines, total } = floodReportCharges(report, report.rates, visits.map(floodVisitTravel));
-      parsed.breakdown = { lines, travelFee: 0, total };
+      const recomputed = floodReportCharges(report, report.rates, visits.map(floodVisitTravel));
+      // Invoiced job? The PDF's charges must match the invoice the customer
+      // is holding — use the frozen breakdown, never today's recompute.
+      const invoiced = lead.invoiceSentAt != null;
+      const stored = parsed.breakdown as { lines?: { label: string; amount: number }[]; total?: number } | undefined;
+      const lines = invoiced && stored?.lines?.length ? stored.lines : recomputed.lines;
+      const total = invoiced && typeof stored?.total === "number" ? stored.total : recomputed.total;
+      if (!invoiced) parsed.breakdown = { lines, travelFee: 0, total };
       const visitPhotos = visits.flatMap((v) => {
         const day = new Date(`${v.visitedAt}T12:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
         return v.photos.map((p) => ({
@@ -1229,7 +1246,7 @@ export const adminRouter = createRouter({
         { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
       ], brandedEmailHtml(em.text));
       report.emailedAt = new Date().toISOString();
-      await db.update(leads).set({ quoteJson: JSON.stringify(parsed), total }).where(eq(leads.id, input.id));
+      await db.update(leads).set({ quoteJson: JSON.stringify(parsed), ...(invoiced ? {} : { total }) }).where(eq(leads.id, input.id));
       return { ok: true as const, emailedTo: to };
     }),
 
