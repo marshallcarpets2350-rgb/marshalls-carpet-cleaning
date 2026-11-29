@@ -795,6 +795,7 @@ interface FloodVisitLike {
   minutesOnSite: number;
   travelKm?: number; // round-trip km billed for this trip (29 Nov 2026)
   travelMinutes?: number; // round-trip road minutes
+  technicians?: number; // operators who travelled — road time bills per operator
   tempC: number | null;
   rhPercent: number | null;
   fansRunning: number;
@@ -908,7 +909,8 @@ function VisitCard({ leadId, visit: v, index }: { leadId: number; visit: FloodVi
           {(v.travelKm ?? 0) > 0 && (
             <p>
               <span className="font-semibold text-charcoal">Travel:</span> {v.travelKm} km round trip
-              {(v.travelMinutes ?? 0) > 0 ? ` · ${Math.round(v.travelMinutes as number)} min on the road` : ""} — billed as its own line
+              {(v.travelMinutes ?? 0) > 0 ? ` · ${Math.round(v.travelMinutes as number)} min on the road` : ""}
+              {(v.technicians ?? 1) > 1 ? ` · ${v.technicians} operators (road time ×${v.technicians})` : ""} — billed as its own line
             </p>
           )}
           {doneCount > 0 && (
@@ -1009,6 +1011,7 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
   // fees") — auto-worked from the flood address, editable, bills itself.
   const [travelKm, setTravelKm] = useState(0);
   const [travelMinutes, setTravelMinutes] = useState(0);
+  const [techs, setTechs] = useState(1);
   const [travelAuto, setTravelAuto] = useState<"idle" | "loading" | "ok" | "failed">("idle");
   const [tempC, setTempC] = useState("");
   const [rhPercent, setRhPercent] = useState("");
@@ -1103,6 +1106,7 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
       minutesOnSite: Math.max(0, Math.round(minutesOnSite)),
       travelKm: Math.max(0, Math.round(travelKm * 10) / 10),
       travelMinutes: Math.max(0, Math.round(travelMinutes)),
+      technicians: Math.min(6, Math.max(1, Math.round(techs))),
       tempC: numOrNull(tempC),
       rhPercent: numOrNull(rhPercent),
       fansRunning: Math.max(0, Math.round(fansRunning)),
@@ -1147,7 +1151,7 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
 
         <div className="mt-4 border-[1.5px] border-charcoal bg-creamlight p-3">
           <p className={labelCls}>Travel this visit — bills itself on the report</p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <label htmlFor="nv-tkm" className="text-xs font-semibold text-charcoal/70">Round trip (km)</label>
               <input
@@ -1174,7 +1178,22 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
                 placeholder="0"
               />
             </div>
+            <div>
+              <label htmlFor="nv-techs" className="text-xs font-semibold text-charcoal/70">Operators on the trip</label>
+              <input
+                id="nv-techs"
+                type="number"
+                min={1}
+                max={6}
+                step={1}
+                className={inputCls}
+                value={techs || ""}
+                onChange={(e) => setTechs(Math.min(6, Math.max(1, Math.round(Number(e.target.value) || 1))))}
+                placeholder="1"
+              />
+            </div>
           </div>
+          <p className="mt-1 text-[11px] text-charcoal/50">km bills once for the van — road time bills per operator.</p>
           <p className="mt-1.5 text-xs text-charcoal/60">
             {travelAuto === "loading" && "Working out the drive from the flood address…"}
             {travelAuto === "ok" && "Worked out automatically (there and back) — tweak it if you drove a different way."}
@@ -1382,6 +1401,7 @@ function ReportForm({
     visitedAt: v.visitedAt,
     travelKm: v.travelKm ?? 0,
     travelMinutes: v.travelMinutes ?? 0,
+    technicians: v.technicians ?? 1,
   }));
   const { lines, total } = floodReportCharges(fields, data.prices, visitTravel);
   const dirty = JSON.stringify(fields) !== savedSnapshot;
@@ -1533,7 +1553,7 @@ function ReportForm({
             </div>
           </div>
           <p className="-mt-3 text-xs text-charcoal/60">
-            First attendance only — every logged return visit bills its own travel automatically from the visit log below.
+            First attendance only — road time multiplies by the Technicians count above. Every logged return visit bills its own travel automatically from the visit log below.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>

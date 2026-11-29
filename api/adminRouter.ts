@@ -969,6 +969,7 @@ export const adminRouter = createRouter({
         // the popup, editable. Bills as its own dated line (29 Nov 2026).
         travelKm: z.number().min(0).max(2000).optional(),
         travelMinutes: z.number().int().min(0).max(1440).optional(),
+        technicians: z.number().int().min(1).max(6).optional(),
         tempC: z.number().min(-20).max(60).nullable(),
         rhPercent: z.number().min(0).max(100).nullable(),
         fansRunning: z.number().int().min(0).max(40),
@@ -1008,6 +1009,7 @@ export const adminRouter = createRouter({
           workDone: visit.workDone ?? "",
           travelKm: visit.travelKm ?? 0,
           travelMinutes: visit.travelMinutes ?? 0,
+          technicians: visit.technicians ?? 1,
         });
         return { ok: true as const, count: visits.length };
       } catch (e) {

@@ -424,6 +424,10 @@ export interface FloodVisitTravel {
   visitedAt: string; // yyyy-mm-dd
   travelKm: number;
   travelMinutes: number;
+  /** Operators who made the trip — road time bills PER OPERATOR, km once
+   *  for the van (29 Nov 2026, Benji: "if it's one operator traveling
+   *  there or 2"). */
+  technicians?: number;
 }
 
 export function floodReportCharges(
@@ -499,23 +503,27 @@ export function floodReportCharges(
   const travelHours = input.travelHours ?? 0;
   if (travelHours > 0) {
     lines.push({
-      label: `Travel — technician time on the road (${travelHours}h)`,
-      amount: round(travelHours * prices.travelTechPerHour),
+      label: techs > 1
+        ? `Travel — ${techs} technicians × ${travelHours}h on the road`
+        : `Travel — technician time on the road (${travelHours}h)`,
+      amount: round(techs * travelHours * prices.travelTechPerHour),
     });
   }
   // Return visits bill their own travel — one line per trip, dated, so the
   // assessor sees every drive out, not a lump sum (29 Nov 2026, Benji).
+  // km is charged once for the van; road time multiplies per operator.
   for (const v of visits ?? []) {
     const km = Math.max(0, v.travelKm || 0);
     const hours = Math.round((Math.max(0, v.travelMinutes || 0) / 60) * 10) / 10;
+    const ops = Math.max(1, Math.round(v.technicians ?? 1));
     if (km <= 0 && hours <= 0) continue;
     const when = new Date(`${v.visitedAt}T12:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
     const bits: string[] = [];
     if (km > 0) bits.push(`${km} km round trip`);
-    if (hours > 0) bits.push(`${hours}h on the road`);
+    if (hours > 0) bits.push(ops > 1 ? `${ops} operators × ${hours}h on the road` : `${hours}h on the road`);
     lines.push({
       label: `Return visit travel — ${when} — ${bits.join(" + ")}`,
-      amount: round(km * prices.travelPerKm + hours * prices.travelTechPerHour),
+      amount: round(km * prices.travelPerKm + hours * ops * prices.travelTechPerHour),
     });
   }
   if (input.adminCharged) {

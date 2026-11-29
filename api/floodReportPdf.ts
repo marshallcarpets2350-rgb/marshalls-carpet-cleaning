@@ -195,6 +195,7 @@ export async function floodReportPdfBuffer(
         }
         const cond: string[] = [];
         if (v.minutesOnSite > 0) cond.push(`${v.minutesOnSite} min on site`);
+        if ((v.technicians ?? 1) > 1) cond.push(`${v.technicians} technicians`);
         if (v.travelKm > 0) {
           cond.push(`travel ${v.travelKm} km round trip${v.travelMinutes > 0 ? ` (${Math.round(v.travelMinutes)} min on the road)` : ""}`);
         }

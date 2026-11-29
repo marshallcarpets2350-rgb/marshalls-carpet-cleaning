@@ -46,6 +46,7 @@ export interface FloodVisit {
   // address, editable. floodReportCharges turns them into per-visit lines.
   travelKm: number;
   travelMinutes: number;
+  technicians: number; // operators who made the trip — road time bills per operator
   tempC: number | null;
   rhPercent: number | null;
   fansRunning: number;
@@ -82,6 +83,7 @@ function cleanVisit(v: unknown): FloodVisit | null {
     minutesOnSite: Math.max(0, Math.round(Number(o.minutesOnSite) || 0)),
     travelKm: Math.max(0, Math.round((Number(o.travelKm) || 0) * 10) / 10),
     travelMinutes: Math.max(0, Math.round(Number(o.travelMinutes) || 0)),
+    technicians: Math.min(6, Math.max(1, Math.round(Number(o.technicians) || 1))),
     tempC: typeof o.tempC === "number" && Number.isFinite(o.tempC) ? o.tempC : null,
     rhPercent: typeof o.rhPercent === "number" && Number.isFinite(o.rhPercent) ? o.rhPercent : null,
     fansRunning: Math.max(0, Math.round(Number(o.fansRunning) || 0)),
