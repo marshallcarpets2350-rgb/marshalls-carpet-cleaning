@@ -38,6 +38,7 @@ export interface FloodVisitChecks {
 export interface FloodVisit {
   id: string;
   visitedAt: string; // yyyy-mm-dd
+  workDone: string; // what happened on the day — extraction, checks, re-set…
   minutesOnSite: number;
   tempC: number | null;
   rhPercent: number | null;
@@ -71,6 +72,7 @@ function cleanVisit(v: unknown): FloodVisit | null {
   return {
     id: o.id,
     visitedAt: o.visitedAt,
+    workDone: typeof o.workDone === "string" ? o.workDone.slice(0, 2000) : "",
     minutesOnSite: Math.max(0, Math.round(Number(o.minutesOnSite) || 0)),
     tempC: typeof o.tempC === "number" && Number.isFinite(o.tempC) ? o.tempC : null,
     rhPercent: typeof o.rhPercent === "number" && Number.isFinite(o.rhPercent) ? o.rhPercent : null,

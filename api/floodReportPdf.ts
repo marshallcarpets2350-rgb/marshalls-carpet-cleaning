@@ -55,6 +55,7 @@ export interface FloodReportData {
   returnCleanM2?: number; // after-flood recovery clean, m² (added 15 Nov 2026)
   returnCleanDate?: string; // yyyy-mm-dd the crew went back for the recovery clean (added 17 Nov 2026)
   antimicroAreas?: number; // anti-microbial areas treated on the return visit
+  affectedAreas?: { name: string; detail: string }[]; // rooms/cabinets hit by the water (added 29 Nov 2026, Benji)
   summary: string; // what we found on arrival
   workDone: string; // extraction, drying, treatment
   readings: string; // moisture readings / drying status
@@ -143,6 +144,22 @@ export async function floodReportPdfBuffer(
       y += 12;
     }
 
+    // ── Areas affected — the room/cabinet register the drying log
+    //    readings are keyed to (29 Nov 2026, Benji).
+    const areas = (report.affectedAreas ?? []).filter((a) => a && typeof a.name === "string" && a.name.trim());
+    if (areas.length > 0) {
+      if (y > PAGE_H - 160) { doc.addPage(); y = MARGIN; }
+      doc.font("Helvetica-Bold").fontSize(11).fillColor(BRAND.blue).text("Areas affected", MARGIN, y, { width: CONTENT_W });
+      y = doc.y + 6;
+      for (const a of areas) {
+        if (y > PAGE_H - 80) { doc.addPage(); y = MARGIN; }
+        doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal)
+          .text(safe(a.detail.trim() ? `${a.name} — ${a.detail}` : a.name), MARGIN + 12, y, { width: CONTENT_W - 24 });
+        y = doc.y + 3;
+      }
+      y += 8;
+    }
+
     // ── Narrative sections ──────────────────────────────────────────
     section("What we found", report.summary);
     section("Work performed", report.workDone);
@@ -171,6 +188,10 @@ export async function floodReportPdfBuffer(
         doc.font("Helvetica-Bold").fontSize(10.5).fillColor(BRAND.charcoal)
           .text(`Visit ${i + 1} — ${fmtDate(v.visitedAt)}`, MARGIN + 12, y + 7, { width: CONTENT_W - 24, lineBreak: false });
         y += 32;
+        if (v.workDone && v.workDone.trim()) {
+          doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal).text(safe(`Work done: ${v.workDone.trim()}`), MARGIN + 12, y, { width: CONTENT_W - 24, lineGap: 2 });
+          y = doc.y + 6;
+        }
         const cond: string[] = [];
         if (v.minutesOnSite > 0) cond.push(`${v.minutesOnSite} min on site`);
         if (v.tempC !== null) cond.push(`room ${v.tempC}°C`);

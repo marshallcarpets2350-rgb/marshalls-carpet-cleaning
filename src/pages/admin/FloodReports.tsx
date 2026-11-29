@@ -64,9 +64,12 @@ function reportOf(l: LeadRowLike): { savedAt: string; emailedAt?: string } | nul
 const ref = (id: number) => `MCC-${String(id).padStart(4, "0")}`;
 const todayIso = () => new Date().toLocaleDateString("en-CA"); // yyyy-mm-dd
 
-/** The editable fields, lifted off a stored report for dirty-checking. */
-function snapshotOf(r: ReportFields): ReportFields {
+/** The editable fields, lifted off a stored report for dirty-checking.
+ *  The address rides the lead row, so it's passed in separately. */
+function snapshotOf(r: Omit<ReportFields, "propertyAddress">, propertyAddress: string): ReportFields {
   return {
+    propertyAddress,
+    affectedAreas: (r.affectedAreas ?? []).map((a) => ({ name: a.name, detail: a.detail })),
     attendedAt: r.attendedAt,
     technicians: r.technicians,
     standardHours: r.standardHours,
@@ -633,6 +636,13 @@ interface VisitReading {
   percent: number;
 }
 
+/** A reading row in the new-visit popup — percent stays blank until the
+ *  meter's actually been poked in, so untouched prefilled rooms don't save. */
+interface ReadingRow {
+  location: string;
+  percent: number | null;
+}
+
 interface VisitPhoto {
   fileName: string;
   dataUrl: string;
@@ -642,6 +652,7 @@ interface VisitPhoto {
 interface FloodVisitLike {
   id: string;
   visitedAt: string;
+  workDone?: string;
   minutesOnSite: number;
   tempC: number | null;
   rhPercent: number | null;
@@ -676,7 +687,7 @@ const visitDay = (iso: string) =>
 /** The visits log on a flood job — one line per visit, tap to expand, and
  *  the "+ New visit" popup. Module-level with its own query — the
  *  OwingBadge rule. */
-function FloodVisits({ id }: { id: number }) {
+function FloodVisits({ id, areas }: { id: number; areas: { name: string }[] }) {
   const visits = trpc.admin.floodVisits.useQuery({ id });
   const [showNew, setShowNew] = useState(false);
   const list = (visits.data ?? []) as FloodVisitLike[];
@@ -706,7 +717,7 @@ function FloodVisits({ id }: { id: number }) {
           ))}
         </div>
       )}
-      {showNew && <NewVisitModal id={id} visitNumber={list.length + 1} onClose={() => setShowNew(false)} />}
+      {showNew && <NewVisitModal id={id} visitNumber={list.length + 1} areas={areas} onClose={() => setShowNew(false)} />}
     </div>
   );
 }
@@ -744,6 +755,11 @@ function VisitCard({ leadId, visit: v, index }: { leadId: number; visit: FloodVi
       </button>
       {open && (
         <div className="space-y-2 border-t-[1.5px] border-charcoal/20 p-3 text-sm text-charcoal/80">
+          {v.workDone && (
+            <p className="whitespace-pre-wrap">
+              <span className="font-semibold text-charcoal">Work done:</span> {v.workDone}
+            </p>
+          )}
           {v.minutesOnSite > 0 && <p>{v.minutesOnSite} min on site</p>}
           {doneCount > 0 && (
             <p>
@@ -800,9 +816,10 @@ function VisitCard({ leadId, visit: v, index }: { leadId: number; visit: FloodVi
 
 /** The "+ New visit" popup (28 Nov 2026, Benji: "hidden till u need it") —
  *  the full day's checks in one form. Saves as a dated visit on the job. */
-function NewVisitModal({ id, visitNumber, onClose }: { id: number; visitNumber: number; onClose: () => void }) {
+function NewVisitModal({ id, visitNumber, areas, onClose }: { id: number; visitNumber: number; areas: { name: string }[]; onClose: () => void }) {
   const utils = trpc.useUtils();
   const [visitedAt, setVisitedAt] = useState(todayIso());
+  const [workDone, setWorkDone] = useState("");
   const [minutesOnSite, setMinutesOnSite] = useState(0);
   const [tempC, setTempC] = useState("");
   const [rhPercent, setRhPercent] = useState("");
@@ -816,7 +833,11 @@ function NewVisitModal({ id, visitNumber, onClose }: { id: number; visitNumber: 
     dehumidifierEmptied: false,
     equipmentCollected: false,
   });
-  const [readings, setReadings] = useState<VisitReading[]>([{ location: "", percent: 0 }]);
+  // Readings prefill from the job's affected-areas register — one row per
+  // wet room/cabinet, percent blank until the meter's been in it.
+  const [readings, setReadings] = useState<ReadingRow[]>(
+    areas.length > 0 ? areas.map((a) => ({ location: a.name, percent: null })) : [{ location: "", percent: null }],
+  );
   const [notes, setNotes] = useState("");
   const [photos, setPhotos] = useState<VisitPhoto[]>([]);
   const [err, setErr] = useState("");
@@ -839,9 +860,9 @@ function NewVisitModal({ id, visitNumber, onClose }: { id: number; visitNumber: 
     return s.trim() !== "" && Number.isFinite(n) ? n : null;
   };
   const cleanReadings = readings
-    .map((r) => ({ location: r.location.trim(), percent: Number(r.percent) || 0 }))
-    .filter((r) => r.location.trim().length > 0);
-  const valid = visitedAt.length === 10 && !add.isPending && !busyPhotos;
+    .filter((r) => r.location.trim().length > 0 && r.percent !== null)
+    .map((r) => ({ location: r.location.trim(), percent: Math.max(0, Math.min(100, r.percent as number)) }));
+  const valid = visitedAt.length === 10 && workDone.trim().length > 0 && !add.isPending && !busyPhotos;
 
   const pickPhotos = (kind: VisitPhoto["kind"]) => async (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -868,6 +889,7 @@ function NewVisitModal({ id, visitNumber, onClose }: { id: number; visitNumber: 
     add.mutate({
       id,
       visitedAt,
+      workDone: workDone.trim(),
       minutesOnSite: Math.max(0, Math.round(minutesOnSite)),
       tempC: numOrNull(tempC),
       rhPercent: numOrNull(rhPercent),
@@ -911,6 +933,17 @@ function NewVisitModal({ id, visitNumber, onClose }: { id: number; visitNumber: 
           </div>
         </div>
 
+        <div className="mt-4">
+          <label htmlFor="nv-work" className={labelCls}>What happened this visit</label>
+          <textarea
+            id="nv-work"
+            className={`${inputCls} min-h-20`}
+            value={workDone}
+            onChange={(e) => setWorkDone(e.target.value)}
+            placeholder="e.g. Extracted standing water in lounge & hallway, pulled wet underlay, anti-microbial down, 3 fans + dehumidifier set…"
+          />
+        </div>
+
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="nv-fans" className={labelCls}>Fans running</label>
@@ -939,8 +972,8 @@ function NewVisitModal({ id, visitNumber, onClose }: { id: number; visitNumber: 
                   type="number"
                   min={0}
                   max={100}
-                  value={r.percent || ""}
-                  onChange={(e) => setReadings(readings.map((x, j) => (j === i ? { ...x, percent: Number(e.target.value) || 0 } : x)))}
+                  value={r.percent ?? ""}
+                  onChange={(e) => setReadings(readings.map((x, j) => (j === i ? { ...x, percent: e.target.value === "" ? null : Number(e.target.value) } : x)))}
                   placeholder="%"
                   aria-label={`Reading ${i + 1} percent`}
                 />
@@ -958,9 +991,9 @@ function NewVisitModal({ id, visitNumber, onClose }: { id: number; visitNumber: 
           <button
             type="button"
             className="mt-2 text-xs font-bold text-forest underline"
-            onClick={() => setReadings([...readings, { location: "", percent: 0 }])}
+            onClick={() => setReadings([...readings, { location: "", percent: null }])}
           >
-            + Add another spot
+            + Add another spot (cabinet, skirting…)
           </button>
         </div>
 
@@ -1053,7 +1086,7 @@ function ReportForm({
   data: {
     lead: LeadRowLike;
     flood: FloodRequestLike | null;
-    report: (ReportFields & { savedAt: string; emailedAt?: string }) | null;
+    report: (Omit<ReportFields, "propertyAddress"> & { savedAt: string; emailedAt?: string }) | null;
     prices: FloodPrices;
   };
   completed: boolean;
@@ -1061,6 +1094,8 @@ function ReportForm({
 }) {
   const utils = trpc.useUtils();
   const r = data.report;
+  const [propertyAddress, setPropertyAddress] = useState(data.lead.address ?? "");
+  const [affectedAreas, setAffectedAreas] = useState<AreaRow[]>(r?.affectedAreas ?? []);
   const [attendedAt, setAttendedAt] = useState(r?.attendedAt ?? todayIso());
   const [technicians, setTechnicians] = useState(r?.technicians ?? 1);
   const [standardHours, setStandardHours] = useState(r?.standardHours ?? 0);
@@ -1082,9 +1117,10 @@ function ReportForm({
   const [readings, setReadings] = useState(r?.readings ?? "");
   const [insurerNotes, setInsurerNotes] = useState(r?.insurerNotes ?? "");
   // The version the PDF email sends is always the last SAVED one.
-  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(r ? JSON.stringify(snapshotOf(r)) : null);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(r ? JSON.stringify(snapshotOf(r, data.lead.address ?? "")) : null);
 
   const fields: ReportFields = {
+    propertyAddress, affectedAreas,
     attendedAt, technicians, standardHours, afterHoursHours,
     saturdayHours, sundayHours, travelKm, travelHours, adminCharged, reportCharged,
     fans, fanDays, inspectionCharged, returnCleanM2, returnCleanDate, antimicroAreas, summary, workDone, readings, insurerNotes,
@@ -1135,6 +1171,61 @@ function ReportForm({
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
         {/* ── the form ── */}
         <div className="space-y-5">
+          <div>
+            <label htmlFor="fr-paddr" className={labelCls}>Flood property address</label>
+            <input
+              id="fr-paddr"
+              className={inputCls}
+              value={propertyAddress}
+              onChange={(e) => setPropertyAddress(e.target.value)}
+              placeholder="e.g. 35 East Street, Uralla"
+            />
+          </div>
+
+          <div className="border-[1.5px] border-charcoal bg-creamlight p-4">
+            <p className="font-bold text-charcoal">Areas affected</p>
+            <p className="mt-0.5 text-xs text-charcoal/60">
+              Every room, cabinet and skirting the water touched. Each visit's moisture readings start from this list — add them all on day one.
+            </p>
+            {affectedAreas.length > 0 && (
+              <div className="mt-3 space-y-2">
+                {affectedAreas.map((a, i) => (
+                  <div key={i} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                    <input
+                      className={`${inputCls} flex-1`}
+                      value={a.name}
+                      onChange={(e) => setAffectedAreas(affectedAreas.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                      placeholder="Area — e.g. Lounge"
+                      aria-label={`Area ${i + 1} name`}
+                    />
+                    <input
+                      className={`${inputCls} flex-1`}
+                      value={a.detail}
+                      onChange={(e) => setAffectedAreas(affectedAreas.map((x, j) => (j === i ? { ...x, detail: e.target.value } : x)))}
+                      placeholder="What's wet — e.g. carpet, underlay, skirtings"
+                      aria-label={`Area ${i + 1} detail`}
+                    />
+                    <button
+                      type="button"
+                      className="text-lg font-black text-charcoal/40 hover:text-destructive"
+                      aria-label={`Remove area ${i + 1}`}
+                      onClick={() => setAffectedAreas(affectedAreas.filter((_, j) => j !== i))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              className="mt-2 text-xs font-bold text-forest underline"
+              onClick={() => setAffectedAreas([...affectedAreas, { name: "", detail: "" }])}
+            >
+              + Add an area (room, cabinet, hallway…)
+            </button>
+          </div>
+
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <label htmlFor="fr-date" className={labelCls}>Date attended</label>
@@ -1233,7 +1324,7 @@ function ReportForm({
           </div>
           <FloodWorkOrder id={data.lead.id} number={data.lead.workOrderNumber} doc={data.lead.workOrderDoc} />
           <FloodPhotos id={data.lead.id} />
-          <FloodVisits id={data.lead.id} />
+          <FloodVisits id={data.lead.id} areas={affectedAreas.filter((a) => a.name.trim().length > 0)} />
           <div>
             <label htmlFor="fr-summary" className={labelCls}>What we found</label>
             <textarea id="fr-summary" className={`${inputCls} min-h-20`} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Water through the kitchen and hallway from a burst flexi hose under the sink. Source stopped before arrival. Carpet and underlay saturated, no wall damage visible…" />
@@ -1276,7 +1367,7 @@ function ReportForm({
               type="button"
               className="btn-pill mt-5 w-full disabled:cursor-not-allowed disabled:opacity-40"
               disabled={total <= 0 || save.isPending}
-              onClick={() => save.mutate({ id: data.lead.id, ...fields })}
+              onClick={() => save.mutate({ id: data.lead.id, ...fields, affectedAreas: fields.affectedAreas.filter((a) => a.name.trim().length > 0) })}
             >
               {save.isPending ? "Saving…" : r ? "Save changes" : "Save report"}
             </button>
@@ -1341,7 +1432,15 @@ function ReportForm({
   );
 }
 
+/** One wet area on the job's register — a room, cabinet, skirting run… */
+interface AreaRow {
+  name: string;
+  detail: string;
+}
+
 interface ReportFields {
+  propertyAddress: string;
+  affectedAreas: AreaRow[];
   attendedAt: string;
   technicians: number;
   standardHours: number;

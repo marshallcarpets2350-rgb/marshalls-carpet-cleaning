@@ -962,6 +962,7 @@ export const adminRouter = createRouter({
       z.object({
         id: z.number(),
         visitedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        workDone: z.string().trim().max(2000).optional(),
         minutesOnSite: z.number().int().min(0).max(600),
         tempC: z.number().min(-20).max(60).nullable(),
         rhPercent: z.number().min(0).max(100).nullable(),
@@ -996,7 +997,7 @@ export const adminRouter = createRouter({
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
       try {
         const { id: _leadId, ...visit } = input;
-        const visits = await addFloodVisit(input.id, visit);
+        const visits = await addFloodVisit(input.id, { ...visit, workDone: visit.workDone ?? "" });
         return { ok: true as const, count: visits.length };
       } catch (e) {
         throw new TRPCError({ code: "BAD_REQUEST", message: e instanceof Error ? e.message : "Couldn't save that visit" });
@@ -1057,6 +1058,13 @@ export const adminRouter = createRouter({
         workDone: z.string().trim().max(4000),
         readings: z.string().trim().max(4000),
         insurerNotes: z.string().trim().max(4000),
+        // 29 Nov 2026 (Benji): the property address + the affected-room
+        // register every visit's readings key off.
+        propertyAddress: z.string().trim().max(300).optional(),
+        affectedAreas: z
+          .array(z.object({ name: z.string().trim().min(1).max(80), detail: z.string().trim().max(160) }))
+          .max(30)
+          .optional(),
       }),
     )
     .mutation(async ({ input }) => {
@@ -1088,6 +1096,7 @@ export const adminRouter = createRouter({
         returnCleanM2: input.returnCleanM2 ?? 0,
         returnCleanDate: input.returnCleanDate || undefined,
         antimicroAreas: input.antimicroAreas ?? 0,
+        affectedAreas: (input.affectedAreas ?? []).filter((a) => a.name.trim().length > 0),
         summary: input.summary,
         workDone: input.workDone,
         readings: input.readings,
@@ -1098,7 +1107,12 @@ export const adminRouter = createRouter({
       };
       parsed.floodReport = report;
       parsed.breakdown = { lines, travelFee: 0, total };
-      await db.update(leads).set({ quoteJson: JSON.stringify(parsed), total }).where(eq(leads.id, input.id));
+      // The flood-property address lives on the lead row too — keep it in
+      // sync when the form edits it (the PDF and invoices read lead.address).
+      const newAddress = (input.propertyAddress ?? "").trim();
+      await db.update(leads)
+        .set({ quoteJson: JSON.stringify(parsed), total, ...(newAddress && newAddress !== lead.address ? { address: newAddress } : {}) })
+        .where(eq(leads.id, input.id));
       return { ok: true as const, total };
     }),
 
