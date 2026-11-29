@@ -42,6 +42,7 @@ import {
   removeWorkOrderDoc as removeWorkOrderDocDb,
 } from "./workOrders";
 import { addFloodPhoto, getFloodPhotos, removeFloodPhoto } from "./floodPhotos";
+import { addFloodVisit, getFloodVisits, removeFloodVisit } from "./floodVisits";
 import { floodReportPdfBuffer, type FloodReportData } from "./floodReportPdf";
 import { brandedEmailHtml, EMAIL_CID } from "./emailTemplate";
 import { brandLogo } from "./brand";
@@ -946,6 +947,92 @@ export const adminRouter = createRouter({
       }
     }),
 
+  // ── Flood site visits (28 Nov 2026, Benji) ─────────────────────────
+  // Every return to a flood job gets logged as its own visit — conditions,
+  // checklist, moisture readings per spot, meter/thermal photos. They print
+  // as the drying-log section of the insurer report PDF.
+  floodVisits: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      return await getFloodVisits(input.id);
+    }),
+
+  addFloodVisit: adminProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        visitedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        minutesOnSite: z.number().int().min(0).max(600),
+        tempC: z.number().min(-20).max(60).nullable(),
+        rhPercent: z.number().min(0).max(100).nullable(),
+        fansRunning: z.number().int().min(0).max(40),
+        dehumidifiersRunning: z.number().int().min(0).max(20),
+        checks: z.object({
+          underlayRemoved: z.boolean(),
+          antimicrobialApplied: z.boolean(),
+          windowsClosed: z.boolean(),
+          fansRepositioned: z.boolean(),
+          dehumidifierEmptied: z.boolean(),
+          equipmentCollected: z.boolean(),
+        }),
+        readings: z
+          .array(z.object({ location: z.string().trim().min(1).max(120), percent: z.number().min(0).max(100) }))
+          .max(24),
+        notes: z.string().trim().max(2000),
+        photos: z
+          .array(
+            z.object({
+              fileName: z.string().max(140),
+              dataUrl: z.string().max(7_500_000),
+              kind: z.enum(["meter", "thermal", "general"]),
+            }),
+          )
+          .max(6),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [row] = await db.select().from(leads).where(eq(leads.id, input.id)).limit(1);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
+      try {
+        const { id: _leadId, ...visit } = input;
+        const visits = await addFloodVisit(input.id, visit);
+        return { ok: true as const, count: visits.length };
+      } catch (e) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: e instanceof Error ? e.message : "Couldn't save that visit" });
+      }
+    }),
+
+  removeFloodVisit: adminProcedure
+    .input(z.object({ id: z.number(), visitId: z.string().min(1).max(40) }))
+    .mutation(async ({ input }) => {
+      try {
+        const visits = await removeFloodVisit(input.id, input.visitId);
+        return { ok: true as const, count: visits.length };
+      } catch (e) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: e instanceof Error ? e.message : "Couldn't remove that visit" });
+      }
+    }),
+
+  // Flood job done — gear collected, boards dry, invoice out (28 Nov 2026,
+  // Benji: "flood jobs when they get finished they get put into a new page
+  // called completed floods"). A stamp on the lead's quoteJson moves it
+  // between the active list and the Completed floods tab; nothing is
+  // deleted, so it can move back if the job reopens.
+  setFloodComplete: adminProcedure
+    .input(z.object({ id: z.number(), complete: z.boolean() }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [lead] = await db.select().from(leads).where(eq(leads.id, input.id)).limit(1);
+      if (!lead) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
+      let parsed: Record<string, unknown> = {};
+      try { parsed = JSON.parse(lead.quoteJson); } catch { /* fall through */ }
+      if (input.complete) parsed.floodCompletedAt = new Date().toISOString();
+      else delete parsed.floodCompletedAt;
+      await db.update(leads).set({ quoteJson: JSON.stringify(parsed) }).where(eq(leads.id, input.id));
+      return { ok: true as const };
+    }),
+
   saveFloodReport: adminProcedure
     .input(
       z.object({
@@ -1034,7 +1121,18 @@ export const adminRouter = createRouter({
       const lines = breakdown?.lines ?? [];
       const total = breakdown?.total ?? lead.total;
       const photos = await getFloodPhotos(lead.id);
-      const pdf = await floodReportPdfBuffer(lead, (parsed.flood as never) ?? null, report, lines, total, photos);
+      // Visit photos ride at the end of the photo pages, captioned with the
+      // visit date and what kind of shot it is (28 Nov 2026, Benji).
+      const visits = await getFloodVisits(lead.id);
+      const visitPhotos = visits.flatMap((v) => {
+        const day = new Date(`${v.visitedAt}T12:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
+        return v.photos.map((p) => ({
+          fileName: p.fileName,
+          dataUrl: p.dataUrl,
+          caption: `${day} · ${p.kind === "meter" ? "moisture meter" : p.kind === "thermal" ? "thermal" : "visit photo"}`,
+        }));
+      });
+      const pdf = await floodReportPdfBuffer(lead, (parsed.flood as never) ?? null, report, lines, total, [...photos, ...visitPhotos], visits);
       const em = floodReportEmail(lead as never, total, report.attendedAt);
       const ref = bookingReference(lead as never);
       await sendMail(smtp, lead.email, em.subject, em.text, [

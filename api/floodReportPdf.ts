@@ -11,6 +11,15 @@ import type PDFDocumentT from "pdfkit";
 import { BUSINESS, money as moneyFmt, type FloodPrices } from "@contracts/rates";
 import { bookingReference, type FloodRequest, type LeadRow } from "./messages";
 import { BRAND, brandLogo } from "./brand";
+import type { FloodVisit } from "./floodVisits";
+
+/** A photo page cell: caption overrides the plain "Photo N" so visit shots
+ *  read "30 Nov · thermal" in the report. */
+export interface ReportPhoto {
+  fileName: string;
+  dataUrl: string;
+  caption?: string;
+}
 
 let PDFDocument: typeof PDFDocumentT | null = null;
 
@@ -72,7 +81,8 @@ export async function floodReportPdfBuffer(
   report: FloodReportData,
   lines: { label: string; amount: number }[],
   total: number,
-  photos: { fileName: string; dataUrl: string }[] = [],
+  photos: ReportPhoto[] = [],
+  visits: FloodVisit[] = [],
 ): Promise<Buffer> {
   const PDF = await loadPdfKit();
   const ref = bookingReference({ id: lead.id } as never);
@@ -139,6 +149,68 @@ export async function floodReportPdfBuffer(
     section("Moisture readings & drying status", report.readings);
     section("Notes for the insurer", report.insurerNotes);
 
+    // ── Drying log — every return visit, day by day (28 Nov 2026,
+    //    Benji). The assessor sees the moisture curve fall visit by
+    //    visit, with the checks performed each time.
+    if (visits.length > 0) {
+      if (y > PAGE_H - 260) { doc.addPage(); y = MARGIN; }
+      doc.font("Helvetica-Bold").fontSize(11).fillColor(BRAND.blue).text("Drying log — visit record", MARGIN, y, { width: CONTENT_W });
+      y = doc.y + 10;
+      const CHECK_LABELS: [keyof FloodVisit["checks"], string][] = [
+        ["underlayRemoved", "underlay removed"],
+        ["antimicrobialApplied", "anti-microbial applied"],
+        ["windowsClosed", "windows/doors shut"],
+        ["fansRepositioned", "fans repositioned"],
+        ["dehumidifierEmptied", "dehumidifier emptied"],
+        ["equipmentCollected", "equipment collected"],
+      ];
+      visits.forEach((v, i) => {
+        if (y > PAGE_H - 200) { doc.addPage(); y = MARGIN; }
+        doc.rect(MARGIN, y, CONTENT_W, 24).fill(BRAND.light);
+        doc.rect(MARGIN, y, 3, 24).fill(BRAND.blue);
+        doc.font("Helvetica-Bold").fontSize(10.5).fillColor(BRAND.charcoal)
+          .text(`Visit ${i + 1} — ${fmtDate(v.visitedAt)}`, MARGIN + 12, y + 7, { width: CONTENT_W - 24, lineBreak: false });
+        y += 32;
+        const cond: string[] = [];
+        if (v.minutesOnSite > 0) cond.push(`${v.minutesOnSite} min on site`);
+        if (v.tempC !== null) cond.push(`room ${v.tempC}°C`);
+        if (v.rhPercent !== null) cond.push(`humidity ${v.rhPercent}% RH`);
+        if (v.fansRunning > 0) cond.push(`${v.fansRunning} fan${v.fansRunning > 1 ? "s" : ""} running`);
+        if (v.dehumidifiersRunning > 0) cond.push(`${v.dehumidifiersRunning} dehumidifier${v.dehumidifiersRunning > 1 ? "s" : ""} running`);
+        if (cond.length > 0) {
+          doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal).text(safe(cond.join("  ·  ")), MARGIN + 12, y, { width: CONTENT_W - 24 });
+          y = doc.y + 6;
+        }
+        const done = CHECK_LABELS.filter(([k]) => v.checks[k]).map(([, label]) => label);
+        if (done.length > 0) {
+          doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal).text(safe(`Checks: ${done.join(", ")}`), MARGIN + 12, y, { width: CONTENT_W - 24 });
+          y = doc.y + 6;
+        }
+        if (v.readings.length > 0) {
+          doc.font("Helvetica-Bold").fontSize(9.5).fillColor(BRAND.grey).text("Moisture readings", MARGIN + 12, y, { width: CONTENT_W - 24 });
+          y = doc.y + 4;
+          for (const r of v.readings) {
+            if (y > PAGE_H - 80) { doc.addPage(); y = MARGIN; }
+            doc.font("Helvetica").fontSize(9.5).fillColor(BRAND.charcoal)
+              .text(safe(`${r.location} — ${r.percent}%`), MARGIN + 24, y, { width: CONTENT_W - 36 });
+            y = doc.y + 2;
+          }
+          y += 4;
+        }
+        if (v.notes.trim()) {
+          doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal).text(safe(v.notes.trim()), MARGIN + 12, y, { width: CONTENT_W - 24, lineGap: 2 });
+          y = doc.y + 4;
+        }
+        if (v.photos.length > 0) {
+          doc.font("Helvetica").fontSize(9).fillColor(BRAND.grey)
+            .text(`${v.photos.length} photo${v.photos.length > 1 ? "s" : ""} from this visit — see photo pages at the end.`, MARGIN + 12, y, { width: CONTENT_W - 24 });
+          y = doc.y + 4;
+        }
+        y += 10;
+      });
+    }
+
+
     // ── Attendance & equipment summary ──────────────────────────────
     if (y > PAGE_H - 200) { doc.addPage(); y = MARGIN; }
     doc.font("Helvetica-Bold").fontSize(11).fillColor(BRAND.blue).text("Attendance & equipment", MARGIN, y, { width: CONTENT_W });
@@ -200,7 +272,7 @@ export async function floodReportPdfBuffer(
           } catch { /* a corrupt photo shouldn't kill the report */ }
         }
         doc.font("Helvetica").fontSize(8.5).fillColor(BRAND.grey)
-          .text(`Photo ${i + 1}`, px, py + IMG_H + 4, { width: CELL_W, align: "center" });
+          .text(safe(photos[i].caption ?? `Photo ${i + 1}`), px, py + IMG_H + 4, { width: CELL_W, align: "center" });
       }
     }
 

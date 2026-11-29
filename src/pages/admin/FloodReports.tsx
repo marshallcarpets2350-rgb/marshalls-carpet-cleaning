@@ -3,6 +3,12 @@
  * (standard / after-hours) and drying fans, write the report, and it's
  * priced off the published flood rates. Save stores it on the job; the
  * email button sends the insurer-ready PDF to the customer.
+ *
+ * 28 Nov 2026 (Benji): site visits — every return to the job is logged via
+ * the "+ New visit" popup (conditions, checklist, moisture readings per
+ * spot, meter/thermal photos) and prints as the drying-log section of the
+ * report PDF. Finished flood jobs move to the "Completed floods" tab via
+ * the completion stamp — nothing is deleted, so a reopened job moves back.
  */
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { trpc } from "@/providers/trpc";
@@ -36,6 +42,14 @@ function isFloodLead(l: LeadRowLike): boolean {
     return Boolean((JSON.parse(l.quoteJson) as { flood?: unknown }).flood);
   } catch {
     return false;
+  }
+}
+
+function completedAtOf(l: LeadRowLike): string | null {
+  try {
+    return (JSON.parse(l.quoteJson) as { floodCompletedAt?: string }).floodCompletedAt ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -79,7 +93,7 @@ function snapshotOf(r: ReportFields): ReportFields {
 const inputCls = "input-sharp";
 const labelCls = "mb-1 block text-sm font-bold text-charcoal";
 
-export default function FloodReports() {
+export default function FloodReports({ completed = false }: { completed?: boolean }) {
   const leads = trpc.admin.listLeads.useQuery();
   // Persist the open report — a page reload mid-send (iOS does this) then
   // lands him back on the job he was invoicing, not the list.
@@ -95,27 +109,35 @@ export default function FloodReports() {
   const [showNew, setShowNew] = useState(false);
 
   const floodLeads = useMemo(
-    () => ((leads.data ?? []) as LeadRowLike[]).filter(isFloodLead),
-    [leads.data],
+    () =>
+      ((leads.data ?? []) as LeadRowLike[])
+        .filter(isFloodLead)
+        .filter((l) => Boolean(completedAtOf(l)) === completed),
+    [leads.data, completed],
   );
 
   if (selected !== null) {
-    return <ReportEditor id={selected} onBack={() => setSelected(null)} />;
+    return <ReportEditor id={selected} completed={completed} onBack={() => setSelected(null)} />;
   }
 
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl font-black text-charcoal">Flood job reports</h2>
-        <button type="button" className="btn-pill" onClick={() => setShowNew((s) => !s)}>
-          {showNew ? "Cancel" : "+ New flood job (they called you)"}
-        </button>
+        <h2 className="font-display text-2xl font-black text-charcoal">
+          {completed ? "Completed floods" : "Flood job reports"}
+        </h2>
+        {!completed && (
+          <button type="button" className="btn-pill" onClick={() => setShowNew((s) => !s)}>
+            {showNew ? "Cancel" : "+ New flood job (they called you)"}
+          </button>
+        )}
       </div>
       <p className="mt-1 text-sm text-charcoal/70">
-        Log hours and fans after a flood callout — the report prices itself at
-        the published rates and emails to the customer as an insurer-ready PDF.
+        {completed
+          ? "Finished flood jobs live here — boards dry, gear collected, invoice out. Open one any time to view or re-email the report."
+          : "Log hours and fans after a flood callout — the report prices itself at the published rates and emails to the customer as an insurer-ready PDF."}
       </p>
-      {showNew && (
+      {showNew && !completed && (
         <NewFloodJob
           onCreated={(id) => {
             setShowNew(false);
@@ -126,12 +148,14 @@ export default function FloodReports() {
       <div className="mt-6 space-y-3">
         {floodLeads.length === 0 && (
           <p className="border-[1.5px] border-charcoal bg-background p-6 text-charcoal/70">
-            No flood emergencies yet. When one comes in from the flood page it
-            lands here — or tap "+ New flood job" when someone rings you.
+            {completed
+              ? "No completed flood jobs yet. When a flood job's finished, use \"Job's done — move to Completed floods\" on its report."
+              : "No flood emergencies yet. When one comes in from the flood page it lands here — or tap \"+ New flood job\" when someone rings you."}
           </p>
         )}
         {floodLeads.map((l) => {
           const rep = reportOf(l);
+          const doneAt = completedAtOf(l);
           return (
             <div
               key={l.id}
@@ -147,17 +171,21 @@ export default function FloodReports() {
                 <p className="mt-0.5 text-sm text-charcoal/60">
                   {new Date(l.createdAt).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}
                   {" · "}{money(l.total)}{" · "}
-                  {rep
-                    ? rep.emailedAt
-                      ? `Report emailed ${new Date(rep.emailedAt).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}`
-                      : "Report saved — not emailed yet"
-                    : "No report yet"}
+                  {completed
+                    ? doneAt
+                      ? `Completed ${new Date(doneAt).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}`
+                      : "Completed"
+                    : rep
+                      ? rep.emailedAt
+                        ? `Report emailed ${new Date(rep.emailedAt).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}`
+                        : "Report saved — not emailed yet"
+                      : "No report yet"}
                 </p>
               </div>
               <div className="flex items-center gap-4">
                 <DeleteFloodJob id={l.id} name={l.name} />
                 <button type="button" className="btn-pill" onClick={() => setSelected(l.id)}>
-                  {rep ? "Open report" : "Write report"}
+                  {completed ? "View report" : rep ? "Open report" : "Write report"}
                 </button>
               </div>
             </div>
@@ -558,15 +586,468 @@ function FloodPhotos({ id }: { id: number }) {
   );
 }
 
-function ReportEditor({ id, onBack }: { id: number; onBack: () => void }) {  const data = trpc.admin.floodReportData.useQuery({ id });
+/** Move a flood job between the active list and Completed floods (28 Nov
+ *  2026, Benji). Nothing is deleted — it's a stamp on the job, so a
+ *  reopened job moves straight back. Module-level, own mutation — the
+ *  OwingBadge rule. */
+function FloodCompleteButton({ id, completed, onChanged }: { id: number; completed: boolean; onChanged: () => void }) {
+  const utils = trpc.useUtils();
+  const set = trpc.admin.setFloodComplete.useMutation({
+    onSuccess: async () => {
+      await utils.admin.listLeads.invalidate();
+      onChanged();
+    },
+  });
+  return (
+    <button
+      type="button"
+      className={`w-full border-[1.5px] border-charcoal px-4 py-2.5 font-bold disabled:cursor-not-allowed disabled:opacity-40 ${
+        completed ? "bg-background text-charcoal" : "bg-[#15803D] text-white"
+      }`}
+      disabled={set.isPending}
+      onClick={() => {
+        if (
+          window.confirm(
+            completed
+              ? "Move this job back to the active flood list?"
+              : "Mark this flood job finished? It moves to Completed floods — the report and visits stay on it.",
+          )
+        ) {
+          set.mutate({ id, complete: !completed });
+        }
+      }}
+    >
+      {set.isPending ? "Moving…" : completed ? "Move back to active floods" : "Job's done — move to Completed floods ✓"}
+    </button>
+  );
+}
+
+// ── Site visits (28 Nov 2026, Benji) ──────────────────────────────────
+// Every return to a flood job is its own visit: the popup collects the
+// day's conditions, the checklist, moisture readings per spot and
+// meter/thermal photos. The list prints as the drying-log section of the
+// insurer report PDF.
+
+interface VisitReading {
+  location: string;
+  percent: number;
+}
+
+interface VisitPhoto {
+  fileName: string;
+  dataUrl: string;
+  kind: "meter" | "thermal" | "general";
+}
+
+interface FloodVisitLike {
+  id: string;
+  visitedAt: string;
+  minutesOnSite: number;
+  tempC: number | null;
+  rhPercent: number | null;
+  fansRunning: number;
+  dehumidifiersRunning: number;
+  checks: {
+    underlayRemoved: boolean;
+    antimicrobialApplied: boolean;
+    windowsClosed: boolean;
+    fansRepositioned: boolean;
+    dehumidifierEmptied: boolean;
+    equipmentCollected: boolean;
+  };
+  readings: VisitReading[];
+  notes: string;
+  photos: VisitPhoto[];
+  createdAt: string;
+}
+
+const CHECK_ITEMS: { key: keyof FloodVisitLike["checks"]; label: string }[] = [
+  { key: "underlayRemoved", label: "Wet underlay pulled out" },
+  { key: "antimicrobialApplied", label: "Anti-microbial applied" },
+  { key: "windowsClosed", label: "Windows & doors shut (dehumidifier can work)" },
+  { key: "fansRepositioned", label: "Fans moved to the wettest spots" },
+  { key: "dehumidifierEmptied", label: "Dehumidifier emptied / drain checked" },
+  { key: "equipmentCollected", label: "Equipment collected — final visit" },
+];
+
+const visitDay = (iso: string) =>
+  new Date(`${iso}T12:00:00`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
+
+/** The visits log on a flood job — one line per visit, tap to expand, and
+ *  the "+ New visit" popup. Module-level with its own query — the
+ *  OwingBadge rule. */
+function FloodVisits({ id }: { id: number }) {
+  const visits = trpc.admin.floodVisits.useQuery({ id });
+  const [showNew, setShowNew] = useState(false);
+  const list = (visits.data ?? []) as FloodVisitLike[];
+  const collected = list.some((v) => v.checks.equipmentCollected);
+
+  return (
+    <div className="border-[1.5px] border-charcoal bg-creamlight p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-bold text-charcoal">Site visits</p>
+        <button type="button" className="btn-pill !px-3 !py-1 text-xs" onClick={() => setShowNew(true)}>
+          + New visit
+        </button>
+      </div>
+      <p className="mt-0.5 text-xs text-charcoal/60">
+        Log every return — readings, checklist, meter &amp; thermal photos. They print
+        as the drying log in the insurer report. {list.length} visit{list.length === 1 ? "" : "s"} logged.
+      </p>
+      {collected && (
+        <p className="mt-2 border-[1.5px] border-[#15803D] bg-[#F0FDF4] px-3 py-2 text-xs font-bold text-[#15803D]">
+          Equipment collected — that was logged as the final visit.
+        </p>
+      )}
+      {list.length > 0 && (
+        <div className="mt-3 space-y-2">
+          {list.map((v, i) => (
+            <VisitCard key={v.id} leadId={id} visit={v} index={i} />
+          ))}
+        </div>
+      )}
+      {showNew && <NewVisitModal id={id} visitNumber={list.length + 1} onClose={() => setShowNew(false)} />}
+    </div>
+  );
+}
+
+/** One visit — collapsed to a summary line, tap for the full detail. */
+function VisitCard({ leadId, visit: v, index }: { leadId: number; visit: FloodVisitLike; index: number }) {
+  const utils = trpc.useUtils();
+  const [open, setOpen] = useState(false);
+  const [err, setErr] = useState("");
+  const remove = trpc.admin.removeFloodVisit.useMutation({
+    onSuccess: async () => {
+      await utils.admin.floodVisits.invalidate({ id: leadId });
+    },
+    onError: (e) => setErr(e.message),
+  });
+  const cond: string[] = [];
+  if (v.tempC !== null) cond.push(`${v.tempC}°C`);
+  if (v.rhPercent !== null) cond.push(`${v.rhPercent}% RH`);
+  if (v.fansRunning > 0) cond.push(`${v.fansRunning} fan${v.fansRunning > 1 ? "s" : ""}`);
+  if (v.dehumidifiersRunning > 0) cond.push(`${v.dehumidifiersRunning} dehum`);
+  const doneCount = CHECK_ITEMS.filter((c) => v.checks[c.key]).length;
+
+  return (
+    <div className="border-[1.5px] border-charcoal bg-background">
+      <button type="button" className="flex w-full flex-wrap items-center justify-between gap-2 p-3 text-left" onClick={() => setOpen((o) => !o)}>
+        <span className="text-sm font-bold text-charcoal">
+          Visit {index + 1} — {visitDay(v.visitedAt)}
+        </span>
+        <span className="text-xs text-charcoal/60">
+          {v.readings.length} reading{v.readings.length === 1 ? "" : "s"}
+          {cond.length > 0 ? ` · ${cond.join(" · ")}` : ""}
+          {v.photos.length > 0 ? ` · ${v.photos.length} photo${v.photos.length === 1 ? "" : "s"}` : ""}
+          {" "}{open ? "▲" : "▼"}
+        </span>
+      </button>
+      {open && (
+        <div className="space-y-2 border-t-[1.5px] border-charcoal/20 p-3 text-sm text-charcoal/80">
+          {v.minutesOnSite > 0 && <p>{v.minutesOnSite} min on site</p>}
+          {doneCount > 0 && (
+            <p>
+              <span className="font-semibold text-charcoal">Checks:</span>{" "}
+              {CHECK_ITEMS.filter((c) => v.checks[c.key]).map((c) => c.label).join(" · ")}
+            </p>
+          )}
+          {v.readings.length > 0 && (
+            <div>
+              <p className="font-semibold text-charcoal">Moisture readings</p>
+              <ul className="mt-1 space-y-0.5">
+                {v.readings.map((r, i) => (
+                  <li key={i} className="flex justify-between gap-3 border-b border-charcoal/10 pb-0.5">
+                    <span>{r.location}</span>
+                    <span className={`font-bold ${r.percent <= 16 ? "text-[#15803D]" : "text-charcoal"}`}>{r.percent}%</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {v.notes && <p className="whitespace-pre-wrap">{v.notes}</p>}
+          {v.photos.length > 0 && (
+            <div className="grid grid-cols-3 gap-2">
+              {v.photos.map((p, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className="relative border border-charcoal/30 bg-white"
+                  title={`${p.kind === "meter" ? "Moisture meter" : p.kind === "thermal" ? "Thermal" : "Visit"} photo ${i + 1}`}
+                  onClick={() => { if (!openDataUrl(p.dataUrl)) setErr("Couldn't open that photo — upload it again."); }}
+                >
+                  <img src={p.dataUrl} alt={`Visit photo ${i + 1}`} className="h-20 w-full object-cover" />
+                  <span className="absolute bottom-0 left-0 bg-charcoal/80 px-1 text-[10px] font-bold uppercase text-white">
+                    {p.kind === "meter" ? "meter" : p.kind === "thermal" ? "thermal" : "photo"}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          {err && <p className="text-xs font-semibold text-destructive">{err}</p>}
+          <button
+            type="button"
+            className="text-xs font-semibold text-destructive underline disabled:opacity-40"
+            disabled={remove.isPending}
+            onClick={() => { if (window.confirm(`Delete visit ${index + 1} (${visitDay(v.visitedAt)})?`)) remove.mutate({ id: leadId, visitId: v.id }); }}
+          >
+            {remove.isPending ? "Deleting…" : "Delete this visit"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The "+ New visit" popup (28 Nov 2026, Benji: "hidden till u need it") —
+ *  the full day's checks in one form. Saves as a dated visit on the job. */
+function NewVisitModal({ id, visitNumber, onClose }: { id: number; visitNumber: number; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const [visitedAt, setVisitedAt] = useState(todayIso());
+  const [minutesOnSite, setMinutesOnSite] = useState(0);
+  const [tempC, setTempC] = useState("");
+  const [rhPercent, setRhPercent] = useState("");
+  const [fansRunning, setFansRunning] = useState(0);
+  const [dehumidifiersRunning, setDehumidifiersRunning] = useState(0);
+  const [checks, setChecks] = useState<FloodVisitLike["checks"]>({
+    underlayRemoved: false,
+    antimicrobialApplied: false,
+    windowsClosed: false,
+    fansRepositioned: false,
+    dehumidifierEmptied: false,
+    equipmentCollected: false,
+  });
+  const [readings, setReadings] = useState<VisitReading[]>([{ location: "", percent: 0 }]);
+  const [notes, setNotes] = useState("");
+  const [photos, setPhotos] = useState<VisitPhoto[]>([]);
+  const [err, setErr] = useState("");
+  const [busyPhotos, setBusyPhotos] = useState(false);
+  const meterRef = useRef<HTMLInputElement>(null);
+  const thermalRef = useRef<HTMLInputElement>(null);
+  const generalRef = useRef<HTMLInputElement>(null);
+
+  const add = trpc.admin.addFloodVisit.useMutation({
+    onSuccess: async () => {
+      await utils.admin.floodVisits.invalidate({ id });
+      await utils.admin.floodReportData.invalidate({ id });
+      onClose();
+    },
+    onError: (e) => setErr(e.message),
+  });
+
+  const numOrNull = (s: string): number | null => {
+    const n = Number(s);
+    return s.trim() !== "" && Number.isFinite(n) ? n : null;
+  };
+  const cleanReadings = readings
+    .map((r) => ({ location: r.location.trim(), percent: Number(r.percent) || 0 }))
+    .filter((r) => r.location.trim().length > 0);
+  const valid = visitedAt.length === 10 && !add.isPending && !busyPhotos;
+
+  const pickPhotos = (kind: VisitPhoto["kind"]) => async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length === 0) return;
+    setErr("");
+    setBusyPhotos(true);
+    try {
+      const next = [...photos];
+      for (const file of files) {
+        if (next.length >= 6) break;
+        next.push({ fileName: file.name, dataUrl: await resizeImage(file), kind });
+      }
+      setPhotos(next);
+    } catch {
+      setErr("Couldn't read that photo — use a JPEG or PNG.");
+    } finally {
+      setBusyPhotos(false);
+    }
+  };
+
+  const save = () => {
+    if (!valid) return;
+    add.mutate({
+      id,
+      visitedAt,
+      minutesOnSite: Math.max(0, Math.round(minutesOnSite)),
+      tempC: numOrNull(tempC),
+      rhPercent: numOrNull(rhPercent),
+      fansRunning: Math.max(0, Math.round(fansRunning)),
+      dehumidifiersRunning: Math.max(0, Math.round(dehumidifiersRunning)),
+      checks,
+      readings: cleanReadings,
+      notes: notes.trim(),
+      photos,
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-charcoal/60 p-0 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="New site visit">
+      <div className="max-h-[92svh] w-full max-w-2xl overflow-y-auto border-[1.5px] border-charcoal bg-background p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-3">
+          <p className="font-display text-xl font-black text-charcoal">Visit {visitNumber} — log the checks</p>
+          <button type="button" className="text-2xl font-black leading-none text-charcoal/50 hover:text-charcoal" onClick={onClose} aria-label="Close">
+            ×
+          </button>
+        </div>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          <div>
+            <label htmlFor="nv-date" className={labelCls}>Visit date</label>
+            <input id="nv-date" type="date" className={inputCls} value={visitedAt} onChange={(e) => setVisitedAt(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="nv-mins" className={labelCls}>Minutes on site</label>
+            <input id="nv-mins" type="number" min={0} max={600} className={inputCls} value={minutesOnSite || ""} onChange={(e) => setMinutesOnSite(Math.max(0, Math.round(Number(e.target.value) || 0)))} placeholder="e.g. 20" />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label htmlFor="nv-temp" className={labelCls}>Room °C</label>
+              <input id="nv-temp" type="number" step="0.5" className={inputCls} value={tempC} onChange={(e) => setTempC(e.target.value)} placeholder="21" />
+            </div>
+            <div>
+              <label htmlFor="nv-rh" className={labelCls}>Humidity %</label>
+              <input id="nv-rh" type="number" min={0} max={100} className={inputCls} value={rhPercent} onChange={(e) => setRhPercent(e.target.value)} placeholder="55" />
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="nv-fans" className={labelCls}>Fans running</label>
+            <input id="nv-fans" type="number" min={0} max={40} className={inputCls} value={fansRunning || ""} onChange={(e) => setFansRunning(Math.max(0, Math.round(Number(e.target.value) || 0)))} placeholder="0" />
+          </div>
+          <div>
+            <label htmlFor="nv-dehum" className={labelCls}>Dehumidifiers running</label>
+            <input id="nv-dehum" type="number" min={0} max={20} className={inputCls} value={dehumidifiersRunning || ""} onChange={(e) => setDehumidifiersRunning(Math.max(0, Math.round(Number(e.target.value) || 0)))} placeholder="0" />
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <p className={labelCls}>Moisture readings</p>
+          <div className="space-y-2">
+            {readings.map((r, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <input
+                  className={`${inputCls} flex-1`}
+                  value={r.location}
+                  onChange={(e) => setReadings(readings.map((x, j) => (j === i ? { ...x, location: e.target.value } : x)))}
+                  placeholder="Spot — e.g. Lounge NE corner boards"
+                  aria-label={`Reading ${i + 1} location`}
+                />
+                <input
+                  className={`${inputCls} w-20`}
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={r.percent || ""}
+                  onChange={(e) => setReadings(readings.map((x, j) => (j === i ? { ...x, percent: Number(e.target.value) || 0 } : x)))}
+                  placeholder="%"
+                  aria-label={`Reading ${i + 1} percent`}
+                />
+                <button
+                  type="button"
+                  className="text-lg font-black text-charcoal/40 hover:text-destructive"
+                  aria-label={`Remove reading ${i + 1}`}
+                  onClick={() => setReadings(readings.filter((_, j) => j !== i))}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="mt-2 text-xs font-bold text-forest underline"
+            onClick={() => setReadings([...readings, { location: "", percent: 0 }])}
+          >
+            + Add another spot
+          </button>
+        </div>
+
+        <div className="mt-4">
+          <p className={labelCls}>Today's checks</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {CHECK_ITEMS.map((c) => (
+              <label key={c.key} className="flex items-center gap-2 border-[1.5px] border-charcoal bg-background px-3 py-2 text-sm font-semibold text-charcoal">
+                <input
+                  type="checkbox"
+                  checked={checks[c.key]}
+                  onChange={(e) => setChecks({ ...checks, [c.key]: e.target.checked })}
+                />
+                {c.label}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <p className={labelCls}>Photos from this visit ({photos.length}/6)</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-pill !px-3 !py-1 text-xs disabled:opacity-40" disabled={busyPhotos || photos.length >= 6} onClick={() => meterRef.current?.click()}>
+              + Moisture meter photos
+            </button>
+            <button type="button" className="btn-pill !px-3 !py-1 text-xs disabled:opacity-40" disabled={busyPhotos || photos.length >= 6} onClick={() => thermalRef.current?.click()}>
+              + Thermal camera photos
+            </button>
+            <button type="button" className="btn-pill !px-3 !py-1 text-xs disabled:opacity-40" disabled={busyPhotos || photos.length >= 6} onClick={() => generalRef.current?.click()}>
+              + Other photos
+            </button>
+            <input ref={meterRef} type="file" accept="image/jpeg,image/png" multiple className="hidden" onChange={pickPhotos("meter")} />
+            <input ref={thermalRef} type="file" accept="image/jpeg,image/png" multiple className="hidden" onChange={pickPhotos("thermal")} />
+            <input ref={generalRef} type="file" accept="image/jpeg,image/png" multiple className="hidden" onChange={pickPhotos("general")} />
+          </div>
+          {busyPhotos && <p className="mt-1 text-xs text-charcoal/60">Reading photos…</p>}
+          {photos.length > 0 && (
+            <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-6">
+              {photos.map((p, i) => (
+                <div key={i} className="relative border border-charcoal/30 bg-white">
+                  <img src={p.dataUrl} alt={`New photo ${i + 1}`} className="h-16 w-full object-cover" />
+                  <span className="absolute bottom-0 left-0 bg-charcoal/80 px-1 text-[10px] font-bold uppercase text-white">
+                    {p.kind === "meter" ? "meter" : p.kind === "thermal" ? "thermal" : "photo"}
+                  </span>
+                  <button
+                    type="button"
+                    className="absolute right-0.5 top-0.5 bg-charcoal/80 px-1.5 text-xs font-bold text-white"
+                    aria-label={`Remove photo ${i + 1}`}
+                    onClick={() => setPhotos(photos.filter((_, j) => j !== i))}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4">
+          <label htmlFor="nv-notes" className={labelCls}>Notes (optional)</label>
+          <textarea id="nv-notes" className={`${inputCls} min-h-16`} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Boards still wet in the hallway — fans rotated onto it, re-check Thursday…" />
+        </div>
+
+        {err && <p className="mt-3 text-sm font-semibold text-destructive">{err}</p>}
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <button type="button" className="btn-pill disabled:cursor-not-allowed disabled:opacity-40" disabled={!valid} onClick={save}>
+            {add.isPending ? "Saving…" : `Save visit ${visitNumber}`}
+          </button>
+          <button type="button" className="text-sm font-bold text-charcoal/60 underline" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ReportEditor({ id, completed, onBack }: { id: number; completed: boolean; onBack: () => void }) {  const data = trpc.admin.floodReportData.useQuery({ id });
   if (data.isLoading) return <p className="text-charcoal/70">Loading…</p>;
   if (!data.data) return <p className="text-destructive">Couldn't load this job.</p>;
   const key = `${id}-${data.data.report?.savedAt ?? "new"}`;
-  return <ReportForm key={key} data={data.data} onBack={onBack} />;
+  return <ReportForm key={key} data={data.data} completed={completed} onBack={onBack} />;
 }
 
 function ReportForm({
   data,
+  completed,
   onBack,
 }: {
   data: {
@@ -575,6 +1056,7 @@ function ReportForm({
     report: (ReportFields & { savedAt: string; emailedAt?: string }) | null;
     prices: FloodPrices;
   };
+  completed: boolean;
   onBack: () => void;
 }) {
   const utils = trpc.useUtils();
@@ -628,7 +1110,7 @@ function ReportForm({
   return (
     <div>
       <button type="button" onClick={onBack} className="text-sm font-bold text-forest">
-        ← All flood jobs
+        ← {completed ? "Completed floods" : "All flood jobs"}
       </button>
       <h2 className="mt-2 font-display text-2xl font-black text-charcoal">
         {ref(data.lead.id)} — {data.lead.name}
@@ -751,6 +1233,7 @@ function ReportForm({
           </div>
           <FloodWorkOrder id={data.lead.id} number={data.lead.workOrderNumber} doc={data.lead.workOrderDoc} />
           <FloodPhotos id={data.lead.id} />
+          <FloodVisits id={data.lead.id} />
           <div>
             <label htmlFor="fr-summary" className={labelCls}>What we found</label>
             <textarea id="fr-summary" className={`${inputCls} min-h-20`} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Water through the kitchen and hallway from a burst flexi hose under the sink. Source stopped before arrival. Carpet and underlay saturated, no wall damage visible…" />
@@ -847,7 +1330,8 @@ function ReportForm({
                 Last emailed {new Date(r.emailedAt).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.
               </p>
             )}
-            <div className="mt-4 border-t-[1.5px] border-charcoal/20 pt-3 text-center">
+            <div className="mt-4 space-y-2 border-t-[1.5px] border-charcoal/20 pt-3 text-center">
+              <FloodCompleteButton id={data.lead.id} completed={completed} onChanged={onBack} />
               <DeleteFloodJob id={data.lead.id} name={data.lead.name} onDeleted={onBack} />
             </div>
           </div>

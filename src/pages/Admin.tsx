@@ -747,7 +747,7 @@ function DotLegend() {
 
 const TOKEN_KEY = "mcc_admin_token";
 
-type Tab = "overview" | "runsheet" | "leads" | "owing" | "newquote" | "invoice" | "finished" | "clients" | "flood" | "availability" | "subscribers" | "newsletter" | "discounts" | "settings";
+type Tab = "overview" | "runsheet" | "leads" | "owing" | "newquote" | "invoice" | "finished" | "clients" | "flood" | "flooddone" | "availability" | "subscribers" | "newsletter" | "discounts" | "settings";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "overview", label: "Overview" },
@@ -759,6 +759,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "finished", label: "Finished jobs" },
   { key: "clients", label: "Clients" },
   { key: "flood", label: "Flood reports" },
+  { key: "flooddone", label: "Completed floods" },
   { key: "availability", label: "Availability" },
   { key: "subscribers", label: "Subscribers" },
   { key: "newsletter", label: "Newsletter" },
@@ -953,6 +954,7 @@ export default function Admin() {
         {tab === "finished" && <FinishedJobs />}
         {tab === "clients" && <Clients />}
         {tab === "flood" && <FloodReports />}
+        {tab === "flooddone" && <FloodReports completed />}
         {tab === "availability" && <Availability />}
         {tab === "subscribers" && <Subscribers />}
         {tab === "newsletter" && <NewsletterTab />}

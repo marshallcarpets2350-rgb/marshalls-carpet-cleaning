@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { Link } from "react-router";
 import Header from "@/sections/Header";
 import FlowArt from "@/components/FlowArt";
@@ -34,173 +34,138 @@ function useLiveRatingSchema() {
   }, [rating, count]);
 }
 
-/** One-screen homepage. Phones/tablets are scaled by the pure-CSS .mcc-fit
- *  rules in index.css, so their FIRST paint (even the static prerender) is
- *  already the final size — no JS, no rescale (Ben 14 Nov: the page visibly
- *  jumped through states on load). This hook now only runs on desktop
- *  (≥1024px): measures ONCE in a layout effect, re-measures only when the
- *  window WIDTH actually changes — height-only resizes are just browser
- *  chrome showing/hiding and must not rescale the page. */
-const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
-function useFitToScreen() {
-  const ref = useRef<HTMLDivElement>(null);
-  const scaleRef = useRef(1);
-  const [scale, setScale] = useState(1);
-  useIsoLayoutEffect(() => {
-    let lastW = window.innerWidth;
-    const measure = () => {
-      if (window.innerWidth < 1024) return; // mobile: .mcc-fit CSS owns the fit
-      const el = ref.current;
-      if (!el) return;
-      const parent = el.parentElement;
-      let s = 1;
-      if (parent) {
-        const natural = el.getBoundingClientRect().height / scaleRef.current;
-        const avail = parent.clientHeight * 0.97;
-        if (natural > avail) s = Math.max(avail / natural, 0.55);
-      }
-      if (Math.abs(s - scaleRef.current) > 0.004) {
-        scaleRef.current = s;
-        setScale(s);
-      }
-    };
-    measure();
-    const onResize = () => {
-      if (window.innerWidth === lastW) return;
-      lastW = window.innerWidth;
-      measure();
-    };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-  return { ref, scale };
-}
-
 const TILES: { title: string; under?: string; sub: string; to: string }[] = [
   {
     title: "Carpet Cleaning",
-    sub: "Rooms, stairs, hallways.",
+    sub: "Rooms, stairs, hallways — priced per m² as you tap.",
     to: "/quote",
   },
   {
     title: "Rug Pick-Up & Clean",
-    sub: "Back on your floor Monday.",
+    sub: "Collected Friday, back on your floor Monday.",
     to: "/rugs",
   },
   {
     title: "Lounge, Mattress",
     under: "and Upholstery",
-    sub: "Priced per seat.",
+    sub: "Priced per seat, cleaned same visit.",
     to: "/lounge",
   },
   {
     title: "Flood & Water Damage",
     under: "24/7 emergency",
-    sub: "Insurer-ready reports.",
+    sub: "Fast extraction, drying gear, insurer-ready reports.",
     to: "/flood",
   },
 ];
 
+const STEPS: { n: string; title: string; sub: string }[] = [
+  { n: "1", title: "Pick what you need", sub: "Tap the job — carpet, rugs, lounges or flood." },
+  { n: "2", title: "Watch the price build", sub: "Your exact total on screen in about 60 seconds." },
+  { n: "3", title: "Book your day", sub: "Pick a slot — no callbacks, no surprises on the day." },
+];
+
+/** Homepage (28 Nov 2026 rework, Benji: "more full and taller, buttons
+ *  larger vertically, more filling in the gaps") — the one-screen height
+ *  lock and the .mcc-fit scaling are GONE; the page now flows naturally and
+ *  scrolls, with a bigger hero, the van on every screen size, a how-it-
+ *  works strip, and taller tiles with bigger buttons. */
 export default function Home() {
   const win = seasonWindowFor();
   const promo = win?.season.promo ?? null;
   const promoEnd = win?.end.toLocaleDateString("en-AU", { day: "numeric", month: "short" });
-  const { ref: fitRef, scale: fitScale } = useFitToScreen();
   useLiveRatingSchema();
   return (
-    <div className="flex h-svh flex-col overflow-hidden">
+    <div className="flex min-h-svh flex-col">
       <Header />
       <Snowfall />
       <FlowArt />
 
-      <main className="flex min-h-0 flex-1 flex-col justify-center overflow-hidden bg-creamlight py-2 md:py-6 lg:py-2">
-        <div
-          ref={fitRef}
-          className="mx-auto mcc-fit"
-          style={
-            fitScale < 1
-              ? {
-                  transform: `scale(${fitScale})`,
-                  transformOrigin: "center center",
-                  width: `${100 / fitScale}%`,
-                  marginLeft: `calc((100% - ${100 / fitScale}%) / 2)`,
-                }
-              : undefined
-          }
-        >
-        <div
-          className="mx-auto w-full max-w-6xl px-4 md:px-6"
-          style={fitScale < 1 ? { maxWidth: `${1152 / fitScale}px` } : undefined}
-        >
-          <div className="grid items-center gap-6 lg:grid-cols-[1.15fr_1fr] lg:gap-8">
+      <main className="flex-1 bg-creamlight">
+        <div className="mx-auto w-full max-w-6xl px-4 py-8 md:px-6 md:py-12 lg:py-16">
+          {/* ── Hero ── */}
+          <div className="grid items-center gap-8 lg:grid-cols-[1.15fr_1fr] lg:gap-12">
             <div className="text-center lg:text-left">
-              <p className="inline-block border-[1.5px] border-charcoal bg-background px-4 py-1.5 text-sm font-bold uppercase tracking-widest text-charcoal">
+              <p className="inline-block border-[1.5px] border-charcoal bg-background px-4 py-2 text-sm font-bold uppercase tracking-widest text-charcoal md:text-base">
                 Armidale · Uralla · Guyra · Walcha
               </p>
               {promo && (
-                <p className="mt-2 hidden border-[1.5px] border-charcoal bg-[#FEF2F2] px-3 py-1.5 text-sm font-bold text-[#B91C1C] md:ml-2 md:inline-block lg:mt-2">
+                <p className="mt-3 inline-block border-[1.5px] border-charcoal bg-[#FEF2F2] px-3 py-2 text-sm font-bold text-[#B91C1C] md:ml-2 md:mt-0">
                   {promoText(promo)}, ends {promoEnd}
                 </p>
               )}
-              <h1 className="mt-3 font-display text-3xl font-black leading-[1.05] text-charcoal md:mt-3 md:text-5xl lg:mt-2 lg:text-[2.35rem]">
+              <h1 className="mt-5 font-display text-4xl font-black leading-[1.05] text-charcoal md:text-6xl lg:mt-6">
                 Your price, before we knock on the door.
               </h1>
-              <p className="mt-4 hidden max-w-xl text-lg leading-relaxed text-charcoal/80 md:block lg:mt-3 lg:text-base">
+              <p className="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-charcoal/80 md:text-xl lg:mx-0">
                 Steam carpet cleaning across Armidale &amp; the New England. Pick
                 what you need cleaned below and the price builds on screen while
                 you tap — 60 seconds, no callbacks, no surprises on the day.
               </p>
 
-              <div className="mt-5 hidden md:block lg:mt-3">
+              <div className="mt-6 flex justify-center lg:justify-start">
                 <RatingBadge />
               </div>
             </div>
 
-            <div className="hidden lg:block">
+            <div>
               <img
                 src={vanImg}
                 alt="The Marshall's Carpet Cleaning van"
                 width="1400"
                 height="753"
-                className="offset-shadow mx-auto w-full -rotate-1 border-[1.5px] border-charcoal lg:h-52 lg:w-auto xl:h-60"
+                className="offset-shadow mx-auto w-full -rotate-1 border-[1.5px] border-charcoal"
               />
             </div>
           </div>
 
-          {/* The four ways in — a compact 2×2 on phones so the whole grid
-              fits the first screen; desktop keeps the big 4-across row */}
-          <p className="mt-3 text-center font-display text-2xl font-black text-charcoal md:mt-6 lg:hidden">
+          {/* ── How it works ── */}
+          <div className="mt-10 grid gap-3 sm:grid-cols-3 md:mt-14 md:gap-5">
+            {STEPS.map((s) => (
+              <div key={s.n} className="flex items-start gap-3 border-[1.5px] border-charcoal bg-background p-4 md:p-5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center border-[1.5px] border-charcoal bg-[#1A6FD1] font-display text-lg font-black text-white">
+                  {s.n}
+                </span>
+                <div>
+                  <p className="font-display text-lg font-black leading-tight text-charcoal">{s.title}</p>
+                  <p className="mt-1 text-sm leading-snug text-charcoal/70">{s.sub}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* ── The four ways in ── */}
+          <p className="mt-10 text-center font-display text-3xl font-black text-charcoal md:mt-14 md:text-4xl">
             What do you need cleaned?
           </p>
-          <div className="mt-3 grid grid-cols-2 gap-3 md:mt-4 md:gap-6 lg:mt-5 lg:grid-cols-4 lg:gap-4">
+          <div className="mt-6 grid grid-cols-2 gap-4 md:mt-8 md:gap-6 lg:grid-cols-4">
             {TILES.map((t) => (
               <Link
                 key={t.title}
                 to={t.to}
-                className="group flex flex-col border-[1.5px] border-charcoal bg-background p-4 text-center no-underline transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_14px_28px_-12px_rgb(30_30_30/0.4)] md:p-6 lg:p-4"
+                className="group flex flex-col border-[1.5px] border-charcoal bg-background p-5 text-center no-underline transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_14px_28px_-12px_rgb(30_30_30/0.4)] md:p-7"
               >
-                <h2 className="flex flex-col justify-center font-display text-2xl font-black leading-tight text-charcoal md:min-h-[5rem] md:text-3xl lg:min-h-[3.75rem] lg:text-2xl">
+                <h2 className="flex flex-col justify-center font-display text-2xl font-black leading-tight text-charcoal md:min-h-[6.5rem] md:text-3xl">
                   <span>{t.title}</span>
                   {t.under && (
-                    <span className="block text-lg font-black text-charcoal md:text-xl lg:text-lg">
+                    <span className="block text-xl font-black text-charcoal md:text-2xl">
                       {t.under}
                     </span>
                   )}
                 </h2>
-                <p className="mx-auto mt-2 max-w-xs flex-1 text-base leading-snug text-charcoal/70 md:mt-3 md:text-sm md:leading-relaxed lg:mt-2">
+                <p className="mx-auto mt-3 max-w-xs flex-1 text-base leading-snug text-charcoal/70 md:mt-4 md:leading-relaxed">
                   {t.sub}
                 </p>
-                <span className="btn-pill mt-2 w-full whitespace-nowrap !px-2 !py-2.5 text-base md:mt-5 md:mx-auto md:w-auto md:!px-6 lg:mt-3 group-hover:-translate-y-0.5">
+                <span className="btn-pill mt-5 w-full whitespace-nowrap !px-3 !py-4 text-base md:mt-6 md:!py-4 md:text-lg group-hover:-translate-y-0.5">
                   {t.to === "/flood" ? "Get help now →" : "Start quote →"}
                 </span>
               </Link>
             ))}
           </div>
         </div>
-        </div>
       </main>
 
-      <footer className="border-t-[1.5px] border-charcoal bg-charcoal py-2 text-center text-sm text-background/80 md:py-4 md:text-sm lg:py-2">
+      <footer className="border-t-[1.5px] border-charcoal bg-charcoal py-5 text-center text-sm text-background/80 md:text-base">
         <p>
           <span className="font-bold text-background">Marshall's Carpet Cleaning</span>
           {" · "}Armidale NSW 2350{" · "}
