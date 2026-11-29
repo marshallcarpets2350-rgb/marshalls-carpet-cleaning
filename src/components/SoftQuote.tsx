@@ -10,6 +10,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import Header from "@/sections/Header";
 import FlowArt from "@/components/FlowArt";
 import Footer from "@/sections/Footer";
+import { GalleryTeaser } from "@/sections/Gallery";
 import type { TravelResult } from "@/components/AddressField";
 import { trpc } from "@/providers/trpc";
 import { track } from "@/lib/track";
@@ -762,6 +763,7 @@ export default function SoftQuote({ kind }: { kind: "lounge" | "rugs" }) {
               </div>
             </aside>
           </div>
+          <GalleryTeaser />
         </div>
       </main>
 

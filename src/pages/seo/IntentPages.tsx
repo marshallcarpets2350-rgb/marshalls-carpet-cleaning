@@ -7,6 +7,7 @@ import { Link } from "react-router";
 import Header from "@/sections/Header";
 import Footer from "@/sections/Footer";
 import FlowArt from "@/components/FlowArt";
+import { GalleryTeaser } from "@/sections/Gallery";
 import { usePageMeta } from "@/lib/usePageMeta";
 import { BUSINESS, RATES, money } from "@contracts/rates";
 
@@ -135,13 +136,16 @@ export function EndOfLeasePage() {
                 },
                 {
                   q: "The last tenant had pets and I can smell it — is that fixable?",
-                  a: `Almost always. Our enzyme pre-spray (${money(RATES.extras.enzymePreSpray)} once per job) breaks down the source of the smell deep in the carpet instead of covering it up. If the wee has soaked right through to the underlay, we'll tell you honestly on the day — that's a different fix.`,
+                  a: `Almost always. Our enzyme pre-spray (${money(RATES.extras.enzymePreSpray)} once per job) breaks down the source of the smell deep in the carpet instead of covering it up — and for accident zones there's the full pet odour & urine treatment (${money(RATES.petTreatment.firstRoom)} first room, ${money(RATES.petTreatment.extraRoom)} each extra), priced in your quote. If the wee has soaked right through to the underlay, we'll tell you honestly on the day — that's a different fix.`,
                 },
               ]}
             />
           </div>
         </section>
 
+        <div className="mx-auto max-w-6xl px-4 md:px-6">
+          <GalleryTeaser />
+        </div>
         <CtaBand
           heading="Lock in your bond-back clean."
           sub="The quote you build is the price on the day — stains and travel included."
@@ -155,7 +159,7 @@ export function EndOfLeasePage() {
 export function PetUrinePage() {
   usePageMeta(
     "Pet Urine & Odour Carpet Cleaning Armidale | Marshall's Carpet Cleaning",
-    `Dog and cat urine stains and smell treated properly in Armidale — enzyme pre-spray ${money(RATES.extras.enzymePreSpray)}, stain treatment priced in your quote, honest advice if it's through to the underlay. Book online.`,
+    `Dog and cat urine stains and smell treated properly in Armidale — full pet odour & urine treatment ${money(RATES.petTreatment.firstRoom)} first room + ${money(RATES.petTreatment.extraRoom)} each extra room, enzyme pre-spray included, honest advice if it's through to the underlay. Book online.`,
     "/pet-urine-carpet-cleaning-armidale",
     {
       "@context": "https://schema.org",
@@ -206,12 +210,22 @@ export function PetUrinePage() {
               How we treat it — and what it costs
             </h2>
             <div className="mt-8 grid gap-5 md:grid-cols-3">
+              <div className="border-[1.5px] border-forest bg-mintlight p-6">
+                <p className="font-bold text-charcoal">Full pet odour &amp; urine treatment — {money(RATES.petTreatment.firstRoom)} first room, {money(RATES.petTreatment.extraRoom)} each extra</p>
+                <p className="mt-2 text-sm leading-relaxed text-charcoal/75">
+                  The one for accident zones: an enzyme flush through the carpet
+                  backing plus odour neutraliser, room by room. The enzyme
+                  pre-spray is included — pick the rooms in your quote and the
+                  price is locked before we knock.
+                </p>
+              </div>
               <div className="border-[1.5px] border-charcoal bg-background p-6">
                 <p className="font-bold text-charcoal">Enzyme pre-spray — {money(RATES.extras.enzymePreSpray)}</p>
                 <p className="mt-2 text-sm leading-relaxed text-charcoal/75">
-                  Sprayed on before the main clean, once per job. It breaks down
-                  the source of the smell deep in the carpet — the smell goes
-                  because its food is gone, not because it's perfumed over.
+                  Right for a mild, general pet smell. Sprayed on before the
+                  main clean, once per job — it breaks down the source of the
+                  odour instead of perfuming over it. (Included free when you
+                  take the full treatment.)
                 </p>
               </div>
               <div className="border-[1.5px] border-charcoal bg-background p-6">
@@ -243,7 +257,7 @@ export function PetUrinePage() {
               items={[
                 {
                   q: "There's a lot of it — twenty-plus marks across the house. Worth it?",
-                  a: "Yes. Heavily marked carpet just costs more per metre — you pick the level and see the price before you book, so it's never a surprise fee. The stain and enzyme treatments each cover the whole job once.",
+                  a: "Yes. Heavily marked carpet just costs more per metre — you pick the level and see the price before you book, so it's never a surprise fee. The stain treatment covers the whole job once; the full pet treatment is priced per room, so you only pay to treat the rooms that actually need it.",
                 },
                 {
                   q: "Will the stains definitely come out?",
@@ -258,6 +272,9 @@ export function PetUrinePage() {
           </div>
         </section>
 
+        <div className="mx-auto max-w-6xl px-4 md:px-6">
+          <GalleryTeaser />
+        </div>
         <CtaBand
           heading="Get the smell gone for good."
           sub="Enzyme and stain treatment priced into your quote before we knock."

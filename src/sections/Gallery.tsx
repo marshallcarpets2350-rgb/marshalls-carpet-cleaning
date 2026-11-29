@@ -43,6 +43,60 @@ function CompareSlider({ before, after, alt }: { before: string; after: string; 
   );
 }
 
+/** Compact before/after strip for the quote pages — two photos and a link
+ *  through to the full gallery. Renders nothing while there are no photos. */
+export function GalleryTeaser() {
+  const items = trpc.public.gallery.useQuery(undefined, { staleTime: 10 * 60 * 1000, retry: 1 });
+  const photos = (items.data ?? []).slice(0, 2);
+  if (photos.length === 0) return null;
+  return (
+    <section className="mt-14 border-t-[1.5px] border-charcoal/20 pt-10">
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <div>
+          <p className="text-sm font-bold uppercase tracking-widest text-forest">Recent work</p>
+          <h2 className="mt-2 font-display text-2xl font-black text-charcoal md:text-3xl">
+            Real jobs, real afters.
+          </h2>
+        </div>
+        <Link to="/work" className="font-bold text-forest underline-offset-4 hover:underline">
+          See the full gallery →
+        </Link>
+      </div>
+      <div className="mt-6 grid gap-6 md:grid-cols-2">
+        {photos.map((p) => (
+          <figure key={p.id}>
+            {p.after ? (
+              <CompareSlider
+                before={`/gallery/${p.before}`}
+                after={`/gallery/${p.after}`}
+                alt={p.caption || "Carpet cleaning result"}
+              />
+            ) : (
+              <div className="relative aspect-[4/3] w-full overflow-hidden border-[1.5px] border-charcoal bg-background">
+                <img
+                  src={`/gallery/${p.before}`}
+                  alt={p.caption || "Finished cleaning job"}
+                  className="absolute inset-0 h-full w-full object-cover"
+                  loading="lazy"
+                />
+                <span className="pointer-events-none absolute right-2 top-2 border-[1.5px] border-charcoal bg-forest px-2 py-0.5 text-xs font-bold uppercase tracking-widest text-background">
+                  After
+                </span>
+              </div>
+            )}
+            <figcaption className="mt-2 flex items-baseline justify-between gap-3">
+              <span className="font-bold text-charcoal">{p.caption || (p.after ? "Before & after" : "Finished job")}</span>
+              {p.suburb && (
+                <span className="shrink-0 text-sm font-semibold text-charcoal/60">{p.suburb}</span>
+              )}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function Gallery() {
   const items = trpc.public.gallery.useQuery(undefined, { staleTime: 10 * 60 * 1000, retry: 1 });
   const photos = items.data ?? [];

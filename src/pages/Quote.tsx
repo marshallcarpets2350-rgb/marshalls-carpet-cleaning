@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import Header from "@/sections/Header";
 import FlowArt from "@/components/FlowArt";
 import Footer from "@/sections/Footer";
+import { GalleryTeaser } from "@/sections/Gallery";
 import type { TravelResult } from "@/components/AddressField";
 import { competitorEstimates } from "@/lib/competitors";
 import { track } from "@/lib/track";
@@ -1132,6 +1133,7 @@ export default function Quote({
               )}
             </aside>
           </div>
+          {!adminMode && <GalleryTeaser />}
         </div>
       </main>
 
