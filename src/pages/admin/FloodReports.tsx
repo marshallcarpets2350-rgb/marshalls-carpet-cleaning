@@ -848,8 +848,8 @@ function FloodVisits({ id, areas, address }: { id: number; areas: { name: string
       </div>
       <p className="mt-0.5 text-xs text-charcoal/60">
         Log every return — readings, checklist, meter &amp; thermal photos. They print
-        as the drying log in the insurer report, and each visit's travel bills
-        itself automatically. {list.length} visit{list.length === 1 ? "" : "s"} logged.
+        as the drying log in the insurer report. Every logged visit bills at least
+        the ${FLOOD_RATES.visitMinimum} minimum (travel counts toward it). {list.length} visit{list.length === 1 ? "" : "s"} logged.
       </p>
       {collected && (
         <p className="mt-2 border-[1.5px] border-[#15803D] bg-[#F0FDF4] px-3 py-2 text-xs font-bold text-[#15803D]">
@@ -1194,7 +1194,7 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
               />
             </div>
           </div>
-          <p className="mt-1 text-[11px] text-charcoal/50">km bills once for the van — road time bills per operator.</p>
+          <p className="mt-1 text-[11px] text-charcoal/50">km bills once for the van — road time bills per operator. Every logged visit bills at least the ${FLOOD_RATES.visitMinimum} minimum, even with no travel.</p>
           <p className="mt-1.5 text-xs text-charcoal/60">
             {travelAuto === "loading" && "Working out the drive from the flood address…"}
             {travelAuto === "ok" && "Worked out automatically (there and back) — tweak it if you drove a different way."}
@@ -1564,7 +1564,7 @@ function ReportForm({
             </div>
           </div>
           <p className="-mt-3 text-xs text-charcoal/60">
-            First attendance only — road time multiplies by the Technicians count above. Every logged return visit bills its own travel automatically from the visit log below.
+            First attendance only — road time multiplies by the Technicians count above. Every logged return visit bills its own travel automatically from the visit log below, with a ${FLOOD_RATES.visitMinimum} minimum per visit.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
