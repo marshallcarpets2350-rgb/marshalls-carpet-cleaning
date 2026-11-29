@@ -20,7 +20,13 @@ export const ROOMS = [
   { key: "hall2", label: "Hallway — medium run", hint: "about 6 m long", m2: 6 },
   { key: "hall3", label: "Hallway — long run", hint: "about 9 m long", m2: 9 },
   { key: "hall4", label: "Hallway — full length", hint: "about 12 m long", m2: 12 },
-  { key: "stairs", label: "Staircase", hint: "one standard flight", m2: 5 },
+  // Stairs are priced PER STEP (owner call 1 Dec 2026 — "how many steps do
+  // you have"): the customer counts steps, and each step bills as 1 m² —
+  // ~$4/step on a standard clean, scaling with the clean level. Real carpet
+  // on a step is only ~0.43 m² (tread + riser) but stairs are slow, fiddly
+  // work; BFYB get $78 per flight (≤16 steps) ≈ $4.87/step, so we stay
+  // ~18%+ under like-for-like.
+  { key: "stairs", label: "Stairs", hint: "count every step", m2: 1 },
 ] as const;
 
 export default function StepJob({

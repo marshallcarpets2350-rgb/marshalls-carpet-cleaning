@@ -237,7 +237,13 @@ export function bfybComparableTotal(q: QuoteInput, model: BfybModel = BFYB_MODEL
   if (q.carpetAreaM2 > 0) {
     const roomSum = q.roomCounts
       ? Object.entries(q.roomCounts).reduce(
-          (s, [k, n]) => s + n * (model.roomRates[k] ?? 0),
+          (s, [k, n]) =>
+            s +
+            // Since 1 Dec 2026 our stairs count is STEPS (per-step pricing);
+            // their $78 stairs rate is per flight of ≤16 steps.
+            (k === "stairs"
+              ? Math.ceil(n / 16) * (model.roomRates.stairs ?? 0)
+              : n * (model.roomRates[k] ?? 0)),
           0,
         )
       : 0;
@@ -1538,7 +1544,7 @@ const ROOM_LABELS: Record<string, [string, string]> = {
   hall2: ["double hallway", "double hallways"],
   hall3: ["triple hallway", "triple hallways"],
   hall4: ["long hallway", "long hallways"],
-  stairs: ["set of stairs", "sets of stairs"],
+  stairs: ["carpeted step", "carpeted steps"], // count is STEPS since 1 Dec 2026
 };
 
 const CLEAN_LABEL: Record<string, string> = {
@@ -1906,7 +1912,7 @@ export const TIME_MODEL = {
     hall2: { pre: 2, clean: 5 },
     hall3: { pre: 3, clean: 6 },
     hall4: { pre: 3, clean: 6 },
-    stairs: { pre: 3, clean: 6 }, // fiddly per step
+    stairs: { pre: 0.2, clean: 0.45 }, // per STEP since 1 Dec 2026 (per-step pricing) — a 14-step flight ≈ the old 9 min
   } as Record<string, { pre: number; clean: number }>,
   conditionCleanFactor: { light: 1, medium: 1.4, heavy: 1.9 } as Record<Dirtiness, number>,
   // Stain work per stained room: counter-rotating brush then steam treat.
