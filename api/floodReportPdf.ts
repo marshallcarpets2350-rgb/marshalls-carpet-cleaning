@@ -52,6 +52,7 @@ export interface FloodReportData {
   fans: number;
   fanDays: number;
   inspectionCharged: boolean;
+  extractionCallout?: boolean; // flat first-attendance extraction, 2 techs × 2h (added 29 Nov 2026)
   returnCleanM2?: number; // after-flood recovery clean, m² (added 15 Nov 2026)
   returnCleanDate?: string; // yyyy-mm-dd the crew went back for the recovery clean (added 17 Nov 2026)
   antimicroAreas?: number; // anti-microbial areas treated on the return visit

@@ -92,6 +92,7 @@ function snapshotOf(r: Omit<ReportFields, "propertyAddress">, propertyAddress: s
     fans: r.fans,
     fanDays: r.fanDays,
     inspectionCharged: r.inspectionCharged,
+    extractionCallout: r.extractionCallout ?? false,
     returnCleanM2: r.returnCleanM2,
     returnCleanDate: r.returnCleanDate ?? "",
     antimicroAreas: r.antimicroAreas,
@@ -1378,6 +1379,7 @@ function ReportForm({
   const [fans, setFans] = useState(r?.fans ?? 0);
   const [fanDays, setFanDays] = useState(r?.fanDays ?? 1);
   const [inspectionCharged, setInspectionCharged] = useState(r?.inspectionCharged ?? true);
+  const [extractionCallout, setExtractionCallout] = useState(r?.extractionCallout ?? true);
   const [returnCleanM2, setReturnCleanM2] = useState(r?.returnCleanM2 ?? 0);
   const [returnCleanDate, setReturnCleanDate] = useState(r?.returnCleanDate ?? "");
   const [antimicroAreas, setAntimicroAreas] = useState(r?.antimicroAreas ?? 0);
@@ -1392,7 +1394,7 @@ function ReportForm({
     propertyAddress, affectedAreas,
     attendedAt, technicians, standardHours, afterHoursHours,
     saturdayHours, sundayHours, travelKm, travelHours, adminCharged, reportCharged,
-    fans, fanDays, inspectionCharged, returnCleanM2, returnCleanDate, antimicroAreas, summary, workDone, readings, insurerNotes,
+    fans, fanDays, inspectionCharged, extractionCallout, returnCleanM2, returnCleanDate, antimicroAreas, summary, workDone, readings, insurerNotes,
   };
   // Logged visits bill their own travel — the live total counts every trip
   // as it's logged (29 Nov 2026, Benji: "each visit is more travel fees").
@@ -1521,6 +1523,14 @@ function ReportForm({
                 <input type="checkbox" checked={inspectionCharged} onChange={(e) => setInspectionCharged(e.target.checked)} />
                 Charged ({money(data.prices.inspection)})
               </label>
+            </div>
+            <div>
+              <span className={labelCls}>Initial extraction</span>
+              <label className="flex items-center gap-2 border-[1.5px] border-charcoal bg-background px-3 py-2.5 text-sm font-semibold text-charcoal">
+                <input type="checkbox" checked={extractionCallout} onChange={(e) => setExtractionCallout(e.target.checked)} />
+                Callout ({money(data.prices.extractionCallout ?? FLOOD_RATES.extractionCallout)})
+              </label>
+              <p className="mt-1 text-xs text-charcoal/60">Flat — covers the first 2 techs × 2 hours. Only log labour hours BEYOND that below.</p>
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -1737,6 +1747,7 @@ interface ReportFields {
   fans: number;
   fanDays: number;
   inspectionCharged: boolean;
+  extractionCallout: boolean;
   returnCleanM2: number;
   returnCleanDate: string;
   antimicroAreas: number;

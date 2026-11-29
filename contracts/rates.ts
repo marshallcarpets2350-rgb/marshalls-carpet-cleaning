@@ -328,7 +328,7 @@ export const ELECTRO_MODEL: ElectroModel = {
 export const ELECTRO_VERIFY_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
-// Flood & water damage — published prices, 15% under BFYB's published flood
+// Flood & water damage — published prices, 20% under BFYB's published flood
 // rates ($182 inspection, extraction from $289/$409 — read off their booking
 // config). The daily price watch re-reads theirs; floodPrices() follows their
 // moves automatically. These constants are the fallbacks (verified 3 Nov 2026).
@@ -338,35 +338,41 @@ export const ELECTRO_VERIFY_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 // ($120 weekday / $168 after-hours / $199 Sat / $229 Sun per tech), travel
 // ($1.30/km + $84/hr tech time from Armidale) and admin ($77) / insurer
 // report ($264) fees. Ours added at 20% under each; 18 Nov 2026 (owner call)
-// every flood line moved to 15% under (insurer-paid work is less
-// price-sensitive than retail).
-export const FLOOD_UNDERCUT_PERCENT = 15;
+// every flood line moved to 15% under; 29 Nov 2026 (owner call: "20% under
+// them on flood jobs, just don't touch the fans") back to 20% under on every
+// BFYB-keyed line — fan hire stays FLAT local-priced.
+export const FLOOD_UNDERCUT_PERCENT = 20;
 
 export const FLOOD_RATES = {
-  inspection: 154, // floor(182 × 0.85) — moisture readings, photos, insurer-ready scope
-  labourPerHour: 86, // Mon–Fri standard hours, per technician — 18 Nov pm:
-  // capped so the TYPICAL extraction also holds 15% under their bundle:
-  // their 2-tech 2h callout is $409 flat (cheaper than their own 2×2×$120
-  // hourly = $480), so 15% under that bundle = $347 → 347/4 = $86/hr. Still
-  // 28% under their $120 hourly line. (Price watch caught this same day.)
-  labourAfterHours: 142, // floor(168 × 0.85) — Mon–Fri 7 PM – 7 AM, per technician
-  labourSaturday: 169, // floor(199 × 0.85) — Saturday, all day, per technician
-  labourSunday: 194, // floor(229 × 0.85) — Sunday, all day, per technician
+  inspection: 145, // floor(182 × 0.8) — moisture readings, photos, insurer-ready scope
+  // 29 Nov 2026: flat callout added (below) now carries the typical 2-tech
+  // 2-hour extraction bundle, so the hourly goes to a straight 20% under
+  // their $120 (was capped at $86 to hold the bundle comparison).
+  labourPerHour: 96, // floor(120 × 0.8) — Mon–Fri standard hours, per technician
+  labourAfterHours: 134, // floor(168 × 0.8) — Mon–Fri 7 PM – 7 AM, per technician
+  labourSaturday: 159, // floor(199 × 0.8) — Saturday, all day, per technician
+  labourSunday: 183, // floor(229 × 0.8) — Sunday, all day, per technician
+  // 29 Nov 2026 (owner call): first-attendance extraction priced like BFYB's
+  // $409 flat 2-tech 2-hour callout, 20% under. Covers the arrival, set-up
+  // and the main suck-out; hours beyond the first 2 bill on the labour
+  // bands above.
+  extractionCallout: 327, // floor(409 × 0.8) — initial extraction, up to 2 techs × 2h
   // 27 Nov 2026 (owner call): flat $45/fan/day, $1 under Hubbed Hire
   // Armidale ($46) — the actual local hire option, and the rate Benji pays
   // when he has to hire extra fans himself (so $34 was hiring out at a LOSS).
   // No longer keyed to BFYB's $41 — they don't hire fans in Armidale.
+  // UNTOUCHED in the 29 Nov move to 20% under (explicit owner carve-out).
   fanPerDay: 45, // drying fans, per fan per day
-  travelPerKm: 1.1, // 1.30 × 0.85 — distance from Armidale, insurer-itemised
-  travelTechPerHour: 71, // floor(84 × 0.85) — technician time on the road
-  adminFee: 65, // floor(77 × 0.85) — administration & job coordination
-  reportFee: 224, // floor(264 × 0.85) — written insurer report
+  travelPerKm: 1.04, // 1.30 × 0.8 — distance from Armidale, insurer-itemised
+  travelTechPerHour: 67, // floor(84 × 0.8) — technician time on the road
+  adminFee: 61, // floor(77 × 0.8) — administration & job coordination
+  reportFee: 211, // floor(264 × 0.8) — written insurer report
   // After-flood recovery clean (added 15 Nov 2026). BFYB treat the return
   // visit as a fresh booking — their $289 minimum callout hits AGAIN, so a
   // hallway clean + antimicrobial costs their customer another $289+.
   // Ours rides on the same job at the standard carpet rate, no second callout.
   returnCleanPerM2: 4, // per m² of soaked carpet cleaned on the return visit
-  antimicroPerArea: 33, // floor(39 × 0.85) — anti-microbial treatment, per area
+  antimicroPerArea: 31, // floor(39 × 0.8) — anti-microbial treatment, per area
   // 29 Nov 2026 (owner call: "the use of the suction machine after the
   // initial visit also gets charged"). Flat fee per return visit where the
   // machine pulled more water — covers setup, the extraction pass and
@@ -374,7 +380,7 @@ export const FLOOD_RATES = {
   reextractPerVisit: 95,
 };
 
-/** Our flood prices: inspection and antimicrobial track 15% under BFYB's
+/** Our flood prices: inspection and antimicrobial track 20% under BFYB's
  *  CURRENT published rates when the daily watch has a live model; fan hire
  *  is FLAT local-priced since 27 Nov 2026 (owner call: $45, $1 under Hubbed
  *  Hire Armidale's $46 — BFYB don't hire fans locally, and the old 15%-under
@@ -385,6 +391,7 @@ export function floodPrices(model?: Pick<BfybModel, "flood" | "extras"> | null) 
   const under = (n: number) => Math.floor(n * (1 - FLOOD_UNDERCUT_PERCENT / 100));
   return {
     inspection: model?.flood ? under(model.flood.inspection) : FLOOD_RATES.inspection,
+    extractionCallout: FLOOD_RATES.extractionCallout,
     labourPerHour: FLOOD_RATES.labourPerHour,
     labourAfterHours: FLOOD_RATES.labourAfterHours,
     labourSaturday: FLOOD_RATES.labourSaturday,
@@ -417,6 +424,7 @@ export interface FloodReportInput {
   fans: number; // drying fans left on site
   fanDays: number; // days the fans stayed
   inspectionCharged: boolean; // the flat emergency inspection & assessment
+  extractionCallout?: boolean; // flat first-attendance extraction, up to 2 techs × 2h (added 29 Nov 2026, priced like BFYB's $409 bundle 20% under)
   returnCleanM2?: number; // m² of soaked carpet cleaned on the return visit (added 15 Nov 2026)
   returnCleanDate?: string; // yyyy-mm-dd the crew went back for the recovery clean (added 17 Nov 2026)
   antimicroAreas?: number; // areas anti-microbial treated on the return visit
@@ -452,6 +460,15 @@ export function floodReportCharges(
     lines.push({
       label: "Emergency inspection & assessment — moisture readings, photos, insurer-ready scope",
       amount: prices.inspection,
+    });
+  }
+  // Flat first-attendance extraction, priced like BFYB's 2-tech 2-hour
+  // callout 20% under (29 Nov 2026, Benji: "build it like theirs"). The
+  // "?? FLOOD_RATES" guard covers reports saved before the rate existed.
+  if (input.extractionCallout) {
+    lines.push({
+      label: "Initial water extraction — first attendance, up to 2 technicians × 2 hours on site",
+      amount: prices.extractionCallout ?? FLOOD_RATES.extractionCallout,
     });
   }
   if (input.standardHours > 0) {
