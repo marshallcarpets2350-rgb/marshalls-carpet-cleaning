@@ -1419,6 +1419,41 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
             </div>
           </div>
           <p className="mt-1 text-[11px] text-charcoal/50">km bills once for the van — road time bills per operator. Visit total (time on site + travel) floors at the ${FLOOD_RATES.visitMinimum} minimum, even with nothing logged.</p>
+          {/* Live earnings for this visit (30 Nov 2026, Benji: "how much
+              money do we get paid to travel there per hour on each visit")
+              — same maths as floodReportCharges, so the number here matches
+              the report line exactly. */}
+          {(() => {
+            const dow = new Date(`${visitedAt}T12:00:00`).getDay();
+            const band = dow === 0 ? FLOOD_RATES.labourSunday : dow === 6 ? FLOOD_RATES.labourSaturday : FLOOD_RATES.labourPerHour;
+            const bandNote = dow === 0 ? " (Sunday rate)" : dow === 6 ? " (Saturday rate)" : "";
+            const siteH = Math.round((Math.max(0, minutesOnSite) / 60) * 10) / 10;
+            const roadH = Math.round((Math.max(0, travelMinutes) / 60) * 10) / 10;
+            const kmEarn = travelKm * FLOOD_RATES.travelPerKm;
+            const roadEarn = roadH * techs * FLOOD_RATES.travelTechPerHour;
+            const siteEarn = siteH * techs * band;
+            const visitTotal = Math.max(FLOOD_RATES.visitMinimum, kmEarn + roadEarn + siteEarn);
+            const floored = kmEarn + roadEarn + siteEarn < FLOOD_RATES.visitMinimum;
+            return (
+              <div className="mt-2 border-[1.5px] border-forest/40 bg-mintlight px-3 py-2 text-xs leading-relaxed text-charcoal/80">
+                <p className="font-bold text-charcoal">This visit earns</p>
+                <ul className="mt-1 space-y-0.5">
+                  {travelKm > 0 && (
+                    <li>Van — {travelKm} km × ${FLOOD_RATES.travelPerKm.toFixed(2)}/km = <strong className="text-charcoal">{money(kmEarn)}</strong></li>
+                  )}
+                  {roadH > 0 && (
+                    <li>Road time — {techs > 1 ? `${techs} operators × ` : ""}{roadH}h × {money(FLOOD_RATES.travelTechPerHour)}/operator·hr = <strong className="text-charcoal">{money(roadEarn)}</strong></li>
+                  )}
+                  {siteH > 0 && (
+                    <li>On site — {techs > 1 ? `${techs} operators × ` : ""}{siteH}h × {money(band)}/operator·hr{bandNote} = <strong className="text-charcoal">{money(siteEarn)}</strong></li>
+                  )}
+                  <li className="border-t border-forest/30 pt-1 font-bold text-forest">
+                    Visit total {money(visitTotal)}{floored ? ` — floored at the ${money(FLOOD_RATES.visitMinimum)} minimum` : ""}
+                  </li>
+                </ul>
+              </div>
+            );
+          })()}
           <p className="mt-1.5 text-xs text-charcoal/60">
             {travelAuto === "loading" && "Working out the drive from the flood address…"}
             {travelAuto === "ok" && "Worked out automatically (there and back) — tweak it if you drove a different way."}
