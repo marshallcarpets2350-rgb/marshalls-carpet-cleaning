@@ -213,6 +213,98 @@ export default function FloodReports({ completed = false }: { completed?: boolea
   );
 }
 
+/** Address with the same Google Places autocomplete the quote wizard uses
+ *  (30 Nov 2026, Benji — the plain text box didn't search as you type).
+ *  Picking a suggestion fills the suburb in too; free typing still works. */
+function AddressAutocomplete({
+  address,
+  onAddress,
+  onSuburb,
+}: {
+  address: string;
+  onAddress: (v: string) => void;
+  onSuburb: (v: string) => void;
+}) {
+  const utils = trpc.useUtils();
+  const [suggestions, setSuggestions] = useState<{ placeId: string; label: string }[]>([]);
+  const [open, setOpen] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const skipNext = useRef(false);
+
+  useEffect(() => {
+    if (skipNext.current) {
+      skipNext.current = false;
+      return;
+    }
+    const q = address.trim();
+    if (q.length < 4) {
+      setSuggestions([]);
+      setOpen(false);
+      return;
+    }
+    setSearching(true);
+    const t = setTimeout(async () => {
+      try {
+        const r = await utils.public.addressSearch.fetch({ q });
+        const list = r.suggestions.map((s) => ({ placeId: s.placeId, label: s.label }));
+        setSuggestions(list);
+        setOpen(list.length > 0);
+      } catch {
+        setSuggestions([]);
+        setOpen(false);
+      } finally {
+        setSearching(false);
+      }
+    }, 400);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [address]);
+
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
+
+  const pick = async (s: { placeId: string; label: string }) => {
+    setOpen(false);
+    skipNext.current = true;
+    onAddress(s.label);
+    try {
+      const r = await utils.public.addressResolve.fetch({ placeId: s.placeId });
+      if (r?.label) onAddress(r.label);
+      if (r?.suburb) onSuburb(r.suburb);
+    } catch {
+      // Keep the picked label — typing it in manually still works.
+    }
+  };
+
+  return (
+    <div ref={boxRef} className="relative">
+      <input id="nf-address" className={inputCls} value={address} onChange={(e) => onAddress(e.target.value)} autoComplete="off" />
+      {searching && <p className="mt-1 text-xs text-charcoal/50">Searching addresses…</p>}
+      {open && suggestions.length > 0 && (
+        <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto border-[1.5px] border-charcoal bg-background shadow-lg">
+          {suggestions.map((s) => (
+            <li key={s.placeId}>
+              <button
+                type="button"
+                className="block w-full px-3 py-2 text-left text-sm text-charcoal hover:bg-creamlight"
+                onClick={() => void pick(s)}
+              >
+                {s.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** Customer rang instead of using the website — Ben types it in and it
  *  becomes a normal flood job, ready for the report after the callout. */
 function NewFloodJob({ onCreated }: { onCreated: (id: number) => void }) {
@@ -307,7 +399,7 @@ function NewFloodJob({ onCreated }: { onCreated: (id: number) => void }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="nf-address" className={labelCls}>Address</label>
-          <input id="nf-address" className={inputCls} value={address} onChange={(e) => setAddress(e.target.value)} />
+          <AddressAutocomplete address={address} onAddress={setAddress} onSuburb={setSuburb} />
         </div>
         <div>
           <label htmlFor="nf-suburb" className={labelCls}>Suburb / town</label>
