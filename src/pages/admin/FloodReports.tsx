@@ -1691,7 +1691,6 @@ function ReportForm({
     extractedWater: v.checks?.extractedWater ?? false,
   }));
   const { lines, total } = floodReportCharges(fields, data.prices, visitTravel);
-  const visitCount = (visitsQ.data ?? []).length;
   const dirty = JSON.stringify(fields) !== savedSnapshot;
   const hasSaved = savedSnapshot !== null;
 
@@ -1708,11 +1707,10 @@ function ReportForm({
       await utils.admin.floodReportData.invalidate({ id: data.lead.id });
     },
   });
-  const email = trpc.admin.emailFloodReport.useMutation({
-    onSuccess: () => utils.admin.floodReportData.invalidate({ id: data.lead.id }),
-  });
-  const plan = trpc.admin.sendFloodPlan.useMutation();
-  const cert = trpc.admin.emailDryingCertificate.useMutation();
+  // 30 Nov 2026 (Benji): the customer-facing flood sends (report PDF,
+  // drying plan, certificate) are retired from the UI — nothing goes to the
+  // customer or the real estate except the invoice. Mutations stay live
+  // server-side; restore the buttons if the rule changes.
   const invoice = trpc.admin.sendInvoice.useMutation();
 
   const num = (v: number) => (Number.isFinite(v) ? v : 0);
@@ -2103,37 +2101,15 @@ function ReportForm({
                 Re-invoice at {money(total)} — they've agreed a new amount
               </button>
             )}
-            <button
-              type="button"
-              className="mt-3 w-full border-[1.5px] border-charcoal bg-background px-4 py-2.5 font-bold text-charcoal disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={!canEmail || email.isPending}
-              title={!data.lead.email ? "No customer email on this job" : !hasSaved ? "Save the report first" : dirty ? "Save your changes first" : undefined}
-              onClick={() => email.mutate({ id: data.lead.id })}
-            >
-              {email.isPending ? "Sending…" : r?.emailedAt ? "Re-email PDF to customer" : "Email PDF to customer"}
-            </button>
-            <button
-              type="button"
-              className="mt-3 w-full border-[1.5px] border-forest bg-background px-4 py-2.5 font-bold text-forest disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={!data.lead.email || plan.isPending}
-              title={!data.lead.email ? "No customer email on this job" : "Emails the tenant how the drying works — gear stays on, rooms off-limits, we come back for readings"}
-              onClick={() => plan.mutate({ id: data.lead.id })}
-            >
-              {plan.isPending ? "Sending…" : "Send the drying plan"}
-            </button>
-            {plan.isSuccess && <p className="mt-2 text-xs font-semibold text-[#15803D]">Drying plan sent to {plan.data.emailedTo}.</p>}
-            {plan.isError && <p className="mt-2 text-xs font-semibold text-destructive">{plan.error.message}</p>}
-            <button
-              type="button"
-              className="mt-3 w-full border-[1.5px] border-[#15803D] bg-[#F0FDF4] px-4 py-2.5 font-bold text-[#15803D] disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={!data.lead.email || visitCount === 0 || cert.isPending}
-              title={!data.lead.email ? "No customer email on this job" : visitCount === 0 ? "Log a visit first — the certificate needs the drying record" : "Emails the one-page verified-dry certificate — final readings, drying period, sign-offs"}
-              onClick={() => cert.mutate({ id: data.lead.id })}
-            >
-              {cert.isPending ? "Sending…" : "Email drying certificate"}
-            </button>
-            {cert.isSuccess && <p className="mt-2 text-xs font-semibold text-[#15803D]">Drying certificate sent to {cert.data.emailedTo}.</p>}
-            {cert.isError && <p className="mt-2 text-xs font-semibold text-destructive">{cert.error.message}</p>}
+            {/* 30 Nov 2026 (Benji): flood jobs send NOTHING to the customer
+                or the real estate — no report PDF, no drying plan, no drying
+                certificate. Saving is silent; the only email they ever get
+                is the invoice below, once. The server mutations
+                emailFloodReport / sendFloodPlan / emailDryingCertificate
+                stay in place in case the rule ever changes. */}
+            <p className="mt-3 border-[1.5px] border-charcoal/25 bg-creamlight p-2.5 text-xs leading-relaxed text-charcoal/60">
+              Saving is silent — nothing here goes to the customer or the real estate. The only email they get is the invoice below, sent once.
+            </p>
             <button
               type="button"
               className="mt-3 w-full border-[1.5px] border-charcoal bg-charcoal px-4 py-2.5 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
@@ -2163,18 +2139,11 @@ function ReportForm({
             )}
             {dirty && hasSaved && (
               <p className="mt-2 text-xs font-semibold text-charcoal/60">
-                Unsaved changes — save before emailing.
+                Unsaved changes — save before invoicing.
               </p>
             )}
             {save.isError && <p className="mt-2 text-xs font-semibold text-destructive">{save.error.message}</p>}
             {save.isSuccess && !dirty && <p className="mt-2 text-xs font-semibold text-[#15803D]">Saved.</p>}
-            {email.isError && <p className="mt-2 text-xs font-semibold text-destructive">{email.error.message}</p>}
-            {email.isSuccess && <p className="mt-2 text-xs font-semibold text-[#15803D]">Emailed to {data.lead.email}.</p>}
-            {r?.emailedAt && !email.isSuccess && (
-              <p className="mt-2 text-xs text-charcoal/50">
-                Last emailed {new Date(r.emailedAt).toLocaleString("en-AU", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}.
-              </p>
-            )}
             <div className="mt-4 space-y-2 border-t-[1.5px] border-charcoal/20 pt-3 text-center">
               <FloodCompleteButton id={data.lead.id} completed={completed} onChanged={onBack} />
               <DeleteFloodJob id={data.lead.id} name={data.lead.name} onDeleted={onBack} />
