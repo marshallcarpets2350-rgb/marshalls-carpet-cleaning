@@ -107,6 +107,7 @@ function snapshotOf(r: Omit<ReportFields, "propertyAddress">, propertyAddress: s
     returnCleanM2: r.returnCleanM2,
     returnCleanDate: r.returnCleanDate ?? "",
     antimicroAreas: r.antimicroAreas,
+    probableCause: r.probableCause ?? "",
     summary: r.summary,
     workDone: r.workDone,
     readings: r.readings,
@@ -1670,6 +1671,7 @@ function ReportForm({
   const [returnCleanM2, setReturnCleanM2] = useState(r?.returnCleanM2 ?? 0);
   const [returnCleanDate, setReturnCleanDate] = useState(r?.returnCleanDate ?? "");
   const [antimicroAreas, setAntimicroAreas] = useState(r?.antimicroAreas ?? 0);
+  const [probableCause, setProbableCause] = useState(r?.probableCause ?? "");
   const [summary, setSummary] = useState(r?.summary ?? "");
   const [workDone, setWorkDone] = useState(r?.workDone ?? "");
   const [readings, setReadings] = useState(r?.readings ?? "");
@@ -1682,7 +1684,7 @@ function ReportForm({
     propertyAddress, affectedAreas, contentsDamage,
     attendedAt, technicians, standardHours, afterHoursHours,
     saturdayHours, sundayHours, travelKm, travelHours, adminCharged, reportCharged, privateCustomerDiscount: privateDiscount,
-    fans, fanDays, dehumidifiers, dehumidifierDays, inspectionCharged, extractionCallout, returnCleanM2, returnCleanDate, antimicroAreas, summary, workDone, readings, insurerNotes, ccEmails,
+    fans, fanDays, dehumidifiers, dehumidifierDays, inspectionCharged, extractionCallout, returnCleanM2, returnCleanDate, antimicroAreas, probableCause, summary, workDone, readings, insurerNotes, ccEmails,
   };
   // Logged visits bill per hour on site + travel — the live total counts
   // every trip as it's logged (29 Nov 2026, Benji: per-hour like BFYB
@@ -2050,6 +2052,21 @@ function ReportForm({
           <FloodPhotos id={data.lead.id} />
           <SectionHead n={8} title="The report — for the customer & insurer" sub="What you found, what you did, how it's drying. Save it, then email." />
           <div>
+            <label htmlFor="fr-cause" className={labelCls}>Probable cause of the water</label>
+            <input id="fr-cause" type="text" list="fr-causes" className={inputCls} value={probableCause} onChange={(e) => setProbableCause(e.target.value)} placeholder="Pick one or type your own…" />
+            <datalist id="fr-causes">
+              <option value="Burst or leaking pipe / flexi hose" />
+              <option value="Hot water system failure" />
+              <option value="Appliance leak — dishwasher / washing machine" />
+              <option value="Storm or rainwater ingress" />
+              <option value="Roof or gutter leak" />
+              <option value="Toilet or sewage overflow" />
+              <option value="Shower or bath overflow" />
+              <option value="Air-conditioning condensation" />
+            </datalist>
+            <p className="mt-1 text-xs text-charcoal/50">Prints near the top of the insurer report — assessors always ask it.</p>
+          </div>
+          <div>
             <label htmlFor="fr-summary" className={labelCls}>What we found</label>
             <textarea id="fr-summary" className={`${inputCls} min-h-20`} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Water through the kitchen and hallway from a burst flexi hose under the sink. Source stopped before arrival. Carpet and underlay saturated, no wall damage visible…" />
           </div>
@@ -2245,6 +2262,7 @@ interface ReportFields {
   returnCleanM2: number;
   returnCleanDate: string;
   antimicroAreas: number;
+  probableCause: string;
   summary: string;
   workDone: string;
   readings: string;

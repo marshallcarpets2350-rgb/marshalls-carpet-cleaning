@@ -60,6 +60,7 @@ export interface FloodReportData {
   returnCleanM2?: number; // after-flood recovery clean, m² (added 15 Nov 2026)
   returnCleanDate?: string; // yyyy-mm-dd the crew went back for the recovery clean (added 17 Nov 2026)
   antimicroAreas?: number; // anti-microbial areas treated on the return visit
+  probableCause?: string; // our assessed likely source of the water (added 1 Dec 2026, Benji — insurers always ask it)
   affectedAreas?: { name: string; detail: string }[]; // rooms/cabinets hit by the water (added 29 Nov 2026, Benji)
   contentsDamage?: { item: string; detail: string }[]; // contents the water damaged — bed legs, furniture etc (added 29 Nov 2026, Benji)
   summary: string; // what we found on arrival
@@ -148,6 +149,7 @@ export async function floodReportPdfBuffer(
     row("Report ref.", ref);
     row("Report date", fmtDate(report.savedAt.slice(0, 10)));
     row("Date attended", fmtDate(report.attendedAt));
+    if (report.probableCause) row("Probable cause", report.probableCause);
     if (report.returnCleanDate) row("Return-visit clean", fmtDate(report.returnCleanDate));
     row("Customer", lead.name);
     if (where) row("Property", where);
@@ -375,6 +377,9 @@ export async function floodReportPdfBuffer(
       row("Travel", `${report.travelKm} km from Armidale${(report.travelHours ?? 0) > 0 ? ` · ${report.travelHours}h on the road` : ""}`);
     }
     if (report.fans > 0) row("Drying fans", `${report.fans} fan${report.fans > 1 ? "s" : ""} × ${report.fanDays} day${report.fanDays > 1 ? "s" : ""}`);
+    // 1 Dec 2026 (Benji, magicplan checklist): naming the exact instruments
+    // lifts the report's credibility with assessors — gear we own only.
+    row("Equipment used", "Protimeter moisture survey meter  ·  thermal imaging camera  ·  digital temperature/humidity meter  ·  water extraction equipment  ·  Thorair LGR dehumidifier  ·  high-velocity air movers");
     y += 12;
 
     // ── Charges ─────────────────────────────────────────────────────

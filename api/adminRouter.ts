@@ -1145,6 +1145,9 @@ export const adminRouter = createRouter({
         returnCleanM2: z.number().min(0).max(2000).optional(),
         returnCleanDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
         antimicroAreas: z.number().int().min(0).max(50).optional(),
+        // 1 Dec 2026 (Benji, magicplan checklist): our assessed likely
+        // source of the water — prints near the top of the insurer report.
+        probableCause: z.string().trim().max(160).optional(),
         summary: z.string().trim().max(4000),
         workDone: z.string().trim().max(4000),
         readings: z.string().trim().max(4000),
@@ -1212,6 +1215,7 @@ export const adminRouter = createRouter({
         returnCleanM2: input.returnCleanM2 ?? 0,
         returnCleanDate: input.returnCleanDate || undefined,
         antimicroAreas: input.antimicroAreas ?? 0,
+        probableCause: (input.probableCause ?? "").trim() || undefined,
         affectedAreas: (input.affectedAreas ?? []).filter((a) => a.name.trim().length > 0),
         contentsDamage: (input.contentsDamage ?? []).filter((c) => c.item.trim().length > 0),
         summary: input.summary,
