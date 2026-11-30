@@ -49,7 +49,7 @@ const PROCESS: { title: string; body: string }[] = [
   },
   {
     title: "Check it's dry",
-    body: "We come back and take moisture readings. Nothing moves to the next step until the numbers say the carpet and underlay are dry.",
+    body: "We come back and take moisture readings — thermal imaging picks up wet spots hiding behind skirtings and under floors that the eye can't see. Nothing moves to the next step until the numbers say it's dry.",
   },
   {
     title: "The recovery clean",
@@ -293,6 +293,7 @@ export default function Flood() {
                 <p className="font-bold text-charcoal">Inspection &amp; assessment</p>
                 <ul className="mt-3 space-y-1.5 text-sm text-charcoal/75">
                   <li>• Moisture readings &amp; photos</li>
+                  <li>• Thermal imaging finds hidden water</li>
                   <li>• Scope of works within 24 hours</li>
                   <li>• Written for your insurer</li>
                 </ul>
