@@ -9,6 +9,12 @@
  * spot, meter/thermal photos) and prints as the drying-log section of the
  * report PDF. Finished flood jobs move to the "Completed floods" tab via
  * the completion stamp — nothing is deleted, so a reopened job moves back.
+ *
+ * 30 Nov 2026 (Benji): the job page runs in REAL job order, numbered 1–8:
+ * property (address autocomplete + auto round-trip km/road time), on-site
+ * protocol tick-off, what's-wet register, first-attendance hours & gear,
+ * return-visit drying log, after-flood clean, photos/paperwork, report.
+ * Travel fields stay editable after the auto-fill.
  */
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { trpc } from "@/providers/trpc";
@@ -109,6 +115,19 @@ function snapshotOf(r: Omit<ReportFields, "propertyAddress">, propertyAddress: s
 
 const inputCls = "input-sharp";
 const labelCls = "mb-1 block text-sm font-bold text-charcoal";
+
+/** Numbered section head — the flood job page runs in real job order
+ *  (30 Nov 2026, Benji: property → tick-off → the day's work → …). */
+function SectionHead({ n, title, sub }: { n: number; title: string; sub?: string }) {
+  return (
+    <div>
+      <p className="font-display text-lg font-black text-charcoal">
+        <span className="text-forest">{n} ·</span> {title}
+      </p>
+      {sub && <p className="mt-0.5 text-xs text-charcoal/60">{sub}</p>}
+    </div>
+  );
+}
 
 export default function FloodReports({ completed = false }: { completed?: boolean }) {
   const leads = trpc.admin.listLeads.useQuery();
@@ -220,10 +239,13 @@ function AddressAutocomplete({
   address,
   onAddress,
   onSuburb,
+  onPicked,
 }: {
   address: string;
   onAddress: (v: string) => void;
   onSuburb: (v: string) => void;
+  /** Fires when a suggestion is chosen (e.g. to auto-work the travel). */
+  onPicked?: (label: string) => void;
 }) {
   const utils = trpc.useUtils();
   const [suggestions, setSuggestions] = useState<{ placeId: string; label: string }[]>([]);
@@ -273,6 +295,7 @@ function AddressAutocomplete({
     setOpen(false);
     skipNext.current = true;
     onAddress(s.label);
+    onPicked?.(s.label);
     try {
       const r = await utils.public.addressResolve.fetch({ placeId: s.placeId });
       if (r?.label) onAddress(r.label);
@@ -1658,6 +1681,28 @@ function ReportForm({
   const invoice = trpc.admin.sendInvoice.useMutation();
 
   const num = (v: number) => (Number.isFinite(v) ? v : 0);
+
+  // Travel works itself out from the flood address (30 Nov 2026, Benji:
+  // "property address with auto calculating distance and driving time") —
+  // geocode + route like the visit popup, round trip, editable after.
+  const [travelAuto, setTravelAuto] = useState<"idle" | "loading" | "ok" | "failed">("idle");
+  const [travelNote, setTravelNote] = useState("");
+  const autoTravel = async (addr: string) => {
+    if (addr.trim().length < 4) return;
+    setTravelAuto("loading");
+    const oneWay = await oneWayTravel(addr.trim());
+    if (!oneWay) {
+      setTravelAuto("failed");
+      return;
+    }
+    const km = Math.round(oneWay.km * 2 * 10) / 10;
+    const hrs = Math.round(((oneWay.minutes * 2) / 60) * 2) / 2;
+    setTravelKm(km);
+    setTravelHours(hrs);
+    setTravelNote(`About ${Math.round(oneWay.km)} km and ${Math.round(oneWay.minutes)} min each way — round trip filled in below.`);
+    setTravelAuto("ok");
+  };
+
   const canEmail = hasSaved && !dirty && Boolean(data.lead.email);
   // Invoiced? The money's frozen at whatever the invoice says — saving the
   // report must never re-price a job the customer's already been billed for
@@ -1693,20 +1738,54 @@ function ReportForm({
       )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]">
-        {/* ── the form ── */}
+        {/* ── the form — in real job order (30 Nov 2026, Benji) ── */}
         <div className="space-y-5">
-          <FloodProtocol id={data.lead.id} />
-          <div>
-            <label htmlFor="fr-paddr" className={labelCls}>Flood property address</label>
-            <input
-              id="fr-paddr"
-              className={inputCls}
-              value={propertyAddress}
-              onChange={(e) => setPropertyAddress(e.target.value)}
-              placeholder="e.g. 35 East Street, Uralla"
-            />
+          <div className="border-[1.5px] border-charcoal bg-creamlight p-4">
+            <SectionHead n={1} title="The property" sub="Pick the address — the round trip from Armidale fills itself in. Change the numbers if the actual trip was different." />
+            <div className="mt-3">
+              <label htmlFor="fr-paddr" className={labelCls}>Flood property address</label>
+              <AddressAutocomplete
+                address={propertyAddress}
+                onAddress={setPropertyAddress}
+                onSuburb={() => {}}
+                onPicked={(label) => void autoTravel(label)}
+              />
+            </div>
+            {travelAuto === "loading" && (
+              <p className="mt-2 text-xs text-charcoal/60">Working out the drive from Armidale…</p>
+            )}
+            {travelAuto === "ok" && (
+              <p className="mt-2 text-xs font-semibold text-forest">{travelNote}</p>
+            )}
+            {travelAuto === "failed" && (
+              <p className="mt-2 text-xs text-charcoal/60">Couldn't work the drive out automatically — type the km and hours in yourself.</p>
+            )}
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="fr-tkm" className={labelCls}>Travel — km from Armidale (${data.prices.travelPerKm.toFixed(2)}/km)</label>
+                <input id="fr-tkm" type="number" min={0} step={1} className={inputCls} value={travelKm} onChange={(e) => setTravelKm(Math.max(0, num(e.target.valueAsNumber)))} />
+              </div>
+              <div>
+                <label htmlFor="fr-thr" className={labelCls}>Travel — time on the road ({money(data.prices.travelTechPerHour)}/hr)</label>
+                <input id="fr-thr" type="number" min={0} step={0.5} className={inputCls} value={travelHours} onChange={(e) => setTravelHours(Math.max(0, num(e.target.valueAsNumber)))} />
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-charcoal/60">
+              First attendance only — road time multiplies by the Technicians count below. Return visits bill their own travel from the visit log, ${FLOOD_RATES.visitMinimum} minimum per visit.{" "}
+              <button type="button" className="font-bold text-forest underline" onClick={() => void autoTravel(propertyAddress)}>
+                Recalculate from the address
+              </button>
+            </p>
           </div>
 
+          <div>
+            <SectionHead n={2} title="On-site protocol — the tick-off" sub="Worked through in order at the job: safety before anything's touched, extraction & drying as the work's done, pack-up last." />
+            <div className="mt-2">
+              <FloodProtocol id={data.lead.id} />
+            </div>
+          </div>
+
+          <SectionHead n={3} title="What's wet — the day-one register" sub="Every wet room and every damaged belonging, logged on day one — the visits, readings and insurer report all build on this." />
           <div className="border-[1.5px] border-charcoal bg-creamlight p-4">
             <p className="font-bold text-charcoal">Areas affected</p>
             <p className="mt-0.5 text-xs text-charcoal/60">
@@ -1795,6 +1874,7 @@ function ReportForm({
             </button>
           </div>
 
+          <SectionHead n={4} title="First attendance — the day-one work" sub="Who went, how long, and the gear that stayed behind drying." />
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <label htmlFor="fr-date" className={labelCls}>Date attended</label>
@@ -1842,19 +1922,6 @@ function ReportForm({
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="fr-tkm" className={labelCls}>Travel — km from Armidale (${data.prices.travelPerKm.toFixed(2)}/km)</label>
-              <input id="fr-tkm" type="number" min={0} step={1} className={inputCls} value={travelKm} onChange={(e) => setTravelKm(Math.max(0, num(e.target.valueAsNumber)))} />
-            </div>
-            <div>
-              <label htmlFor="fr-thr" className={labelCls}>Travel — time on the road ({money(data.prices.travelTechPerHour)}/hr)</label>
-              <input id="fr-thr" type="number" min={0} step={0.5} className={inputCls} value={travelHours} onChange={(e) => setTravelHours(Math.max(0, num(e.target.valueAsNumber)))} />
-            </div>
-          </div>
-          <p className="-mt-3 text-xs text-charcoal/60">
-            First attendance only — road time multiplies by the Technicians count above. Every logged return visit bills its own time on site (hourly) + travel automatically from the visit log below, with a ${FLOOD_RATES.visitMinimum} minimum per visit.
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
               <span className={labelCls}>Admin fee</span>
               <label className="flex items-center gap-2 border-[1.5px] border-charcoal bg-background px-3 py-2.5 text-sm font-semibold text-charcoal">
                 <input type="checkbox" checked={adminCharged} onChange={(e) => setAdminCharged(e.target.checked)} />
@@ -1887,6 +1954,10 @@ function ReportForm({
               <input id="fr-dehumdays" type="number" min={0} max={60} className={inputCls} value={dehumidifierDays} onChange={(e) => setDehumidifierDays(Math.max(0, Math.round(num(e.target.valueAsNumber))))} />
             </div>
           </div>
+          <SectionHead n={5} title="Return visits — the drying log" sub="Every trip back: readings, gear checks, travel — each visit bills itself from the log." />
+          <FloodVisits id={data.lead.id} areas={affectedAreas.filter((a) => a.name.trim().length > 0)} address={propertyAddress} />
+
+          <SectionHead n={6} title="The after-flood clean" sub="Once the gear's dried it out and you're back to clean the carpet that was soaked." />
           <div className="border-[1.5px] border-charcoal bg-creamlight p-4">
             <p className="font-bold text-charcoal">Back for the after-flood clean?</p>
             <p className="mt-0.5 text-xs text-charcoal/60">
@@ -1910,9 +1981,10 @@ function ReportForm({
               </div>
             </div>
           </div>
+          <SectionHead n={7} title="Photos & paperwork" sub="The work order and the before/after photos — the proof for the insurer." />
           <FloodWorkOrder id={data.lead.id} number={data.lead.workOrderNumber} doc={data.lead.workOrderDoc} />
           <FloodPhotos id={data.lead.id} />
-          <FloodVisits id={data.lead.id} areas={affectedAreas.filter((a) => a.name.trim().length > 0)} address={propertyAddress} />
+          <SectionHead n={8} title="The report — for the customer & insurer" sub="What you found, what you did, how it's drying. Save it, then email." />
           <div>
             <label htmlFor="fr-summary" className={labelCls}>What we found</label>
             <textarea id="fr-summary" className={`${inputCls} min-h-20`} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="Water through the kitchen and hallway from a burst flexi hose under the sink. Source stopped before arrival. Carpet and underlay saturated, no wall damage visible…" />
