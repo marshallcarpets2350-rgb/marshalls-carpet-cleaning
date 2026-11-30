@@ -82,7 +82,7 @@ const todayIso = () => new Date().toLocaleDateString("en-CA"); // yyyy-mm-dd
 
 /** The editable fields, lifted off a stored report for dirty-checking.
  *  The address rides the lead row, so it's passed in separately. */
-function snapshotOf(r: Omit<ReportFields, "propertyAddress">, propertyAddress: string): ReportFields {
+function snapshotOf(r: Omit<ReportFields, "propertyAddress">, propertyAddress: string, discountFallback = false): ReportFields {
   return {
     propertyAddress,
     affectedAreas: (r.affectedAreas ?? []).map((a) => ({ name: a.name, detail: a.detail })),
@@ -97,6 +97,7 @@ function snapshotOf(r: Omit<ReportFields, "propertyAddress">, propertyAddress: s
     travelHours: r.travelHours,
     adminCharged: r.adminCharged,
     reportCharged: r.reportCharged,
+    privateCustomerDiscount: r.privateCustomerDiscount ?? discountFallback,
     fans: r.fans,
     fanDays: r.fanDays,
     dehumidifiers: r.dehumidifiers ?? 0,
@@ -1654,8 +1655,12 @@ function ReportForm({
   const [sundayHours, setSundayHours] = useState(r?.sundayHours ?? 0);
   const [travelKm, setTravelKm] = useState(r?.travelKm ?? 0);
   const [travelHours, setTravelHours] = useState(r?.travelHours ?? 0);
-  const [adminCharged, setAdminCharged] = useState(r?.adminCharged ?? false);
+  // 30 Nov 2026 (Benji): both fees are ON by default — full price on
+  // insurance/agency jobs, auto-halved when it's a private customer. The
+  // checkboxes still remove either fee outright.
+  const [adminCharged, setAdminCharged] = useState(r?.adminCharged ?? true);
   const [reportCharged, setReportCharged] = useState(r?.reportCharged ?? true);
+  const [privateDiscount, setPrivateDiscount] = useState(r?.privateCustomerDiscount ?? !data.lead.isAgency);
   const [fans, setFans] = useState(r?.fans ?? 0);
   const [fanDays, setFanDays] = useState(r?.fanDays ?? 1);
   const [dehumidifiers, setDehumidifiers] = useState(r?.dehumidifiers ?? 0);
@@ -1671,12 +1676,12 @@ function ReportForm({
   const [insurerNotes, setInsurerNotes] = useState(r?.insurerNotes ?? "");
   const [ccEmails, setCcEmails] = useState(r?.ccEmails ?? "");
   // The version the PDF email sends is always the last SAVED one.
-  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(r ? JSON.stringify(snapshotOf(r, data.lead.address ?? "")) : null);
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(r ? JSON.stringify(snapshotOf(r, data.lead.address ?? "", !data.lead.isAgency)) : null);
 
   const fields: ReportFields = {
     propertyAddress, affectedAreas, contentsDamage,
     attendedAt, technicians, standardHours, afterHoursHours,
-    saturdayHours, sundayHours, travelKm, travelHours, adminCharged, reportCharged,
+    saturdayHours, sundayHours, travelKm, travelHours, adminCharged, reportCharged, privateCustomerDiscount: privateDiscount,
     fans, fanDays, dehumidifiers, dehumidifierDays, inspectionCharged, extractionCallout, returnCleanM2, returnCleanDate, antimicroAreas, summary, workDone, readings, insurerNotes, ccEmails,
   };
   // Logged visits bill per hour on site + travel — the live total counts
@@ -1971,17 +1976,30 @@ function ReportForm({
               <span className={labelCls}>Admin fee</span>
               <label className="flex items-center gap-2 border-[1.5px] border-charcoal bg-background px-3 py-2.5 text-sm font-semibold text-charcoal">
                 <input type="checkbox" checked={adminCharged} onChange={(e) => setAdminCharged(e.target.checked)} />
-                Charged ({money(data.prices.adminFee)})
+                Charged ({money(privateDiscount ? data.prices.adminFee / 2 : data.prices.adminFee)})
               </label>
             </div>
             <div>
-              <span className={labelCls}>Insurer report fee</span>
+              <span className={labelCls}>{privateDiscount ? "Job report fee" : "Insurer report fee"}</span>
               <label className="flex items-center gap-2 border-[1.5px] border-charcoal bg-background px-3 py-2.5 text-sm font-semibold text-charcoal">
                 <input type="checkbox" checked={reportCharged} onChange={(e) => setReportCharged(e.target.checked)} />
-                Charged ({money(data.prices.reportFee)})
+                Charged ({money(privateDiscount ? data.prices.reportFee / 2 : data.prices.reportFee)})
               </label>
             </div>
           </div>
+          <p className="-mt-2 text-xs text-charcoal/60">
+            {privateDiscount ? (
+              <>
+                Private customer — these two fees bill at half price automatically. Untick a box to remove it, or{" "}
+                <button type="button" className="font-semibold underline" onClick={() => setPrivateDiscount(false)}>charge full fees</button>.
+              </>
+            ) : (
+              <>
+                {data.lead.isAgency ? "Insurance/agency job — full fees, added automatically." : "Full fees on this one."}{" "}
+                <button type="button" className="font-semibold underline" onClick={() => setPrivateDiscount(true)}>Halve them for a private customer</button>
+              </>
+            )}
+          </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="fr-fans" className={labelCls}>Drying fans used ({money(data.prices.fanPerDay)}/day)</label>
@@ -2217,6 +2235,7 @@ interface ReportFields {
   travelHours: number;
   adminCharged: boolean;
   reportCharged: boolean;
+  privateCustomerDiscount: boolean;
   fans: number;
   fanDays: number;
   dehumidifiers: number;

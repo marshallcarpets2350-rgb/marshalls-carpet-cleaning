@@ -449,6 +449,12 @@ export interface FloodReportInput {
   travelHours?: number; // technician time on the road
   adminCharged?: boolean; // administration & coordination fee
   reportCharged?: boolean; // written insurer report fee
+  // 30 Nov 2026 (Benji: "when u select customer option … automatically
+  // charges 50% less on admin fee and insurance report … on insurance jobs
+  // they are already added"): private customers cop the admin + report fees
+  // at HALF; insurer/agency jobs pay them in full. The checkboxes still
+  // add/remove either fee outright on any job.
+  privateCustomerDiscount?: boolean;
   fans: number; // drying fans left on site
   fanDays: number; // days the fans stayed
   dehumidifiers?: number; // dehumidifiers left on site (added 29 Nov 2026 late)
@@ -625,14 +631,18 @@ export function floodReportCharges(
   }
   if (input.adminCharged) {
     lines.push({
-      label: "Administration & job coordination",
-      amount: prices.adminFee,
+      label: input.privateCustomerDiscount
+        ? "Administration & job coordination — private customer (50% off)"
+        : "Administration & job coordination",
+      amount: input.privateCustomerDiscount ? round(prices.adminFee / 2) : prices.adminFee,
     });
   }
   if (input.reportCharged) {
     lines.push({
-      label: "Written insurer report — scope, moisture readings & drying documentation",
-      amount: prices.reportFee,
+      label: input.privateCustomerDiscount
+        ? "Written job report — scope, moisture readings & drying documentation (private customer, 50% off)"
+        : "Written insurer report — scope, moisture readings & drying documentation",
+      amount: input.privateCustomerDiscount ? round(prices.reportFee / 2) : prices.reportFee,
     });
   }
   return { lines, total: round(lines.reduce((s, l) => s + l.amount, 0)) };

@@ -913,7 +913,7 @@ export const adminRouter = createRouter({
       if (!lead) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
       let parsed: { flood?: unknown; floodReport?: FloodReportData } = {};
       try { parsed = JSON.parse(lead.quoteJson); } catch { /* fall through */ }
-      let booking: { workOrderNumber?: string; workOrderDoc?: string } = {};
+      let booking: { workOrderNumber?: string; workOrderDoc?: string; invoiceTo?: string; contactName?: string } = {};
       try { if (lead.bookingJson) booking = JSON.parse(lead.bookingJson); } catch { /* fall through */ }
       const prices = floodPrices(await loadBfybModel());
       const photoCount = (await getFloodPhotos(lead.id)).length;
@@ -931,6 +931,10 @@ export const adminRouter = createRouter({
           createdAt: lead.createdAt,
           workOrderNumber: booking.workOrderNumber ?? null,
           workOrderDoc: booking.workOrderDoc ?? null,
+          // 30 Nov 2026 — agency/insurer job (real estate picked, work
+          // order/invoice-to on file) vs private customer. Drives the
+          // default for the half-price admin/report fees on the form.
+          isAgency: Boolean(booking.workOrderNumber || booking.invoiceTo || booking.contactName),
         },
         flood: parsed.flood ?? null,
         report: parsed.floodReport ?? null,
@@ -1117,6 +1121,9 @@ export const adminRouter = createRouter({
         travelHours: z.number().min(0).max(100).optional(),
         adminCharged: z.boolean().optional(),
         reportCharged: z.boolean().optional(),
+        // 30 Nov 2026 (Benji): private customers pay the admin + report
+        // fees at half — insurer/agency jobs pay them in full.
+        privateCustomerDiscount: z.boolean().optional(),
         fans: z.number().int().min(0).max(40),
         fanDays: z.number().int().min(0).max(60),
         dehumidifiers: z.number().int().min(0).max(20).optional(),
@@ -1183,6 +1190,7 @@ export const adminRouter = createRouter({
         travelHours: input.travelHours ?? 0,
         adminCharged: input.adminCharged ?? false,
         reportCharged: input.reportCharged ?? false,
+        privateCustomerDiscount: input.privateCustomerDiscount ?? false,
         fans: input.fans,
         fanDays: input.fanDays,
         dehumidifiers: input.dehumidifiers ?? 0,

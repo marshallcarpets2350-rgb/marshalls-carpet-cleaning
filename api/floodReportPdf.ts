@@ -50,6 +50,7 @@ export interface FloodReportData {
   travelHours?: number; // technician time on the road
   adminCharged?: boolean; // administration & coordination fee
   reportCharged?: boolean; // written insurer report fee
+  privateCustomerDiscount?: boolean; // private customer — admin + report fees bill at 50% (added 30 Nov 2026, Benji)
   fans: number;
   fanDays: number;
   dehumidifiers?: number; // dehumidifiers left on site (added 29 Nov 2026 late)
