@@ -1083,6 +1083,95 @@ ${BUSINESS.phone} · ${BUSINESS.email}`,
   };
 }
 
+/** Flood job-done — the ONE send when a flood job finishes (30 Nov 2026,
+ *  Benji: "a button saying job done … sends the certificate etc and
+ *  everything all in one pdf"). The single attached PDF carries the
+ *  invoice, the full insurer report and the drying certificate; the email
+ *  itself covers the aftercare and how to pay. */
+export function floodJobDoneEmail(
+  lead: LeadRow,
+  payUrl: string | null,
+  total: number,
+): { subject: string; text: string } {
+  const ref = bookingReference(lead);
+  const where = lead.address || "the property";
+  return {
+    subject: `All done — ${where} is confirmed dry + your invoice (${ref})`,
+    text: `Hi ${firstName(lead.name)},
+
+Good news — the drying at ${where} is confirmed complete and the job's all done. Everything is in the ONE attached PDF:
+
+• Your invoice — ${money(total)}, 5-day terms, with how to pay on the first page
+• The full flood & water damage report — written for your insurer, forward it straight on with your claim
+• Your drying certificate — the final moisture readings, all in the normal dry range
+
+Now that the gear's done its job:
+• Rooms are back to normal — furniture can go back in place.
+• Carpet can feel cool for a few hours after the gear comes out — that's normal, not wet.
+• Anything at all you're unsure about, call us on ${BUSINESS.phone}.
+
+HOW TO PAY
+${payUrl ? `• Card: pay securely online — ${payUrl}\n` : ""}• PayID (instant bank transfer): ${BUSINESS.payId}
+${BUSINESS.bankBsb ? `• Bank transfer: BSB ${BUSINESS.bankBsb}, account ${BUSINESS.bankAccount} (${BUSINESS.bankName})\n` : ""}Put ${ref} in the payment description so it lands straight against your job.
+
+No GST has been charged — not registered for GST.
+
+Thanks for your patience while the gear ran — we know it's not quiet living.
+
+— ${BUSINESS.name}
+${BUSINESS.phone} · ${BUSINESS.email}`,
+  };
+}
+
+/** Rich HTML twin of the flood job-done email — same boxed standard as the
+ *  invoice email: what's inside the PDF, big total, red payment-reference
+ *  panel, card button, aftercare instructions. */
+export function floodJobDoneEmailHtml(lead: LeadRow, payUrl: string | null, total: number): string {
+  const ref = bookingReference(lead);
+  const where = lead.address || "the property";
+  const cardButton = payUrl
+    ? `<a href="${esc(payUrl)}" style="display:inline-block;background:${BRAND.blue};color:#ffffff;padding:12px 20px;border-radius:8px;font-weight:bold;text-decoration:none;margin:4px 0 10px">Pay ${money(total)} by card now</a><br>`
+    : "";
+  return emailFrame(`
+  ${mailHeading("✔ ALL DONE — CONFIRMED DRY", `Reference <strong>${esc(ref)}</strong> &nbsp;·&nbsp; ${esc(where)}`)}
+
+  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
+  Good news — the drying at ${esc(where)} is confirmed complete and the job's all done. <strong>Everything is in the one attached PDF</strong>:</p>
+
+  ${detailsBox(
+    detailRow("PAGE 1 ON — INVOICE", `<strong>${money(total)}</strong> · 5-day terms · how to pay`) +
+      detailRow("FULL REPORT", "The complete flood &amp; water damage report — written for your insurer, forward it straight on with your claim") +
+      detailRow("CERTIFICATE", "Your drying certificate — final moisture readings, all in the normal dry range"),
+  )}
+
+  ${totalBox(total, "5-day terms from today", "TOTAL DUE")}
+
+  <div style="border:1.5px solid #B91C1C;border-left:6px solid #B91C1C;border-radius:8px;background:#FEF2F2;padding:14px 16px;margin:0 0 18px">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#B91C1C">PAYMENT REFERENCE — PUT THIS IN THE PAYMENT DESCRIPTION</div>
+    <div style="font-size:26px;font-weight:800;color:#B91C1C;text-decoration:underline;margin-top:4px">${esc(ref)}</div>
+  </div>
+
+  <div style="border:1.5px solid ${BRAND.blue};border-radius:8px;padding:14px 16px;margin:0 0 18px">
+    <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin-bottom:8px">HOW TO PAY</div>
+    ${cardButton}
+    <ul style="margin:0;padding-left:20px">
+      <li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>PayID (instant):</strong> ${esc(BUSINESS.payId)}</li>
+      ${BUSINESS.bankBsb ? `<li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>Bank transfer:</strong> BSB ${esc(BUSINESS.bankBsb)} · account ${esc(BUSINESS.bankAccount)} (${esc(BUSINESS.bankName)})</li>` : ""}
+    </ul>
+  </div>
+
+  ${ctaBox(`<strong>Now the gear's done its job:</strong><br>
+    • Rooms are back to normal — furniture can go back in place.<br>
+    • Carpet can feel cool for a few hours after the gear comes out — that's normal, not wet.<br>
+    • Anything at all you're unsure about, call us on ${esc(BUSINESS.phone)}.`)}
+
+  <p style="font-size:13px;line-height:1.6;color:${BRAND.grey};margin:0 0 18px">Thanks for your patience while the gear ran — we know it's not quiet living.</p>
+
+  <p style="font-size:12px;line-height:1.6;color:${BRAND.grey};margin:0 0 8px">No GST has been charged — not registered for GST.</p>
+
+  ${signOff("Thanks again")}`);
+}
+
 export function receiptEmail(lead: LeadRow): { subject: string; text: string } {
   const ref = bookingReference(lead);
   const b = parseBooking(lead);

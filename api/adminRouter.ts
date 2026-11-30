@@ -11,7 +11,8 @@ import { quoteInputSchema, calendarLoad } from "./publicRouter";
 import { getSetting, getSettings, setSetting, RATE_OVERRIDES_KEY, loadRates } from "./queries/settings";
 import { getStripe } from "./payments";
 import { sendReceiptFor } from "./receipts";
-import { sendInvoiceFor } from "./invoices";
+import { sendInvoiceFor, cardPayLink } from "./invoices";
+import { invoicePdfBuffer } from "./invoicePdf";
 import { sendJobCompleteFor } from "./jobComplete";
 import {
   loadSmtpConfig,
@@ -31,6 +32,8 @@ import {
   floodReportEmail,
   floodPlanEmail,
   dryingCertificateEmail,
+  floodJobDoneEmail,
+  floodJobDoneEmailHtml,
   winbackEmail,
   winbackEmailHtml,
   winbackSms,
@@ -1320,6 +1323,103 @@ export const adminRouter = createRouter({
         { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
       ], brandedEmailHtml(em.text));
       return { ok: true as const, emailedTo: to };
+    }),
+
+  /** THE flood send (30 Nov 2026, Benji: "a button saying job done … sends
+   *  the certificate etc and everything all in one pdf … all at once when
+   *  the job's done"). One click = one email to the customer + report CCs
+   *  with a SINGLE merged PDF (invoice → full insurer report → drying
+   *  certificate), the drying/aftercare instructions in the body, a fresh
+   *  card link, and the job stamped invoiced + done. Replaces the old
+   *  separate report/plan/certificate buttons. */
+  floodJobDone: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [lead] = await db.select().from(leads).where(eq(leads.id, input.id)).limit(1);
+      if (!lead) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
+      let parsed: Record<string, unknown> = {};
+      try { parsed = JSON.parse(lead.quoteJson); } catch { /* fall through */ }
+      const report = parsed.floodReport as FloodReportData | undefined;
+      if (!report) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Save the report first" });
+      if (!lead.email) throw new TRPCError({ code: "BAD_REQUEST", message: "No email on this job — add one first" });
+      const visits = await getFloodVisits(lead.id);
+      if (visits.length === 0)
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Log a visit first — the drying certificate needs the drying record" });
+      const smtp = await loadSmtpConfig();
+      if (!isSmtpConfigured(smtp))
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Gmail settings aren't saved yet" });
+
+      // Same bill maths as the old report send: recompute at today's rates,
+      // but an already-invoiced job stays frozen at what the customer holds.
+      const recomputed = floodReportCharges(report, report.rates, visits.map(floodVisitTravel));
+      const invoiced = lead.invoiceSentAt != null;
+      const stored = parsed.breakdown as { lines?: { label: string; amount: number }[]; total?: number } | undefined;
+      const lines = invoiced && stored?.lines?.length ? stored.lines : recomputed.lines;
+      const total = invoiced && typeof stored?.total === "number" ? stored.total : recomputed.total;
+      if (!invoiced) parsed.breakdown = { lines, travelFee: 0, total };
+
+      const photos = await getFloodPhotos(lead.id);
+      const visitPhotos = visits.flatMap((v) => {
+        const day = new Date(`${v.visitedAt}T12:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" });
+        return v.photos.map((p) => ({
+          fileName: p.fileName,
+          dataUrl: p.dataUrl,
+          caption: `${day} · ${p.kind === "meter" ? "moisture meter" : p.kind === "thermal" ? "thermal" : "visit photo"}`,
+        }));
+      });
+      const protocol = await getFloodProtocol(lead.id);
+      const ref = bookingReference(lead as never);
+
+      // Stamp BEFORE building the PDFs so the invoice's job/due dates and
+      // line items match what's stored. finishedAt puts it on the Awaiting
+      // payment board; floodCompletedAt marks the flood done. The 5pm batch
+      // can't double-send — it needs booking.preferredDate, which flood
+      // jobs don't have.
+      const now = new Date();
+      report.emailedAt = now.toISOString();
+      parsed.floodCompletedAt = now.toISOString();
+      await db
+        .update(leads)
+        .set({
+          quoteJson: JSON.stringify(parsed),
+          ...(invoiced ? {} : { total }),
+          invoiceSentAt: lead.invoiceSentAt ?? now,
+          finishedAt: lead.finishedAt ?? now,
+        })
+        .where(eq(leads.id, input.id));
+
+      const leadForPdfs = { ...lead, total, quoteJson: JSON.stringify(parsed), finishedAt: lead.finishedAt ?? now };
+      const [invPdf, repPdf, certPdf] = await Promise.all([
+        invoicePdfBuffer(leadForPdfs as never),
+        floodReportPdfBuffer(lead as never, (parsed.flood as never) ?? null, report, lines, total, [...photos, ...visitPhotos], visits, protocol),
+        dryingCertificatePdfBuffer(lead as never, report, visits, protocol),
+      ]);
+      // One PDF — invoice first (how to pay), then the report, then the
+      // certificate. pdf-lib loads from node_modules at runtime like pdfkit
+      // (the esbuild banner can't collide with it that way).
+      const dynamicImport = new Function("s", "return import(s)") as (s: string) => Promise<typeof import("pdf-lib")>;
+      const { PDFDocument } = await dynamicImport("pdf-lib");
+      const merged = await PDFDocument.create();
+      for (const buf of [invPdf, repPdf, certPdf]) {
+        const src = await PDFDocument.load(buf);
+        const pages = await merged.copyPages(src, src.getPageIndices());
+        for (const p of pages) merged.addPage(p);
+      }
+      const allPdf = Buffer.from(await merged.save());
+
+      const payUrl = await cardPayLink(lead.id, lead.email!, total, ref);
+      const ccList = (report.ccEmails ?? "")
+        .split(",")
+        .map((e) => e.trim())
+        .filter((e) => e.includes("@") && e.toLowerCase() !== lead.email!.toLowerCase());
+      const to = [lead.email!, ...ccList].join(", ");
+      const em = floodJobDoneEmail(lead as never, payUrl, total);
+      await sendMail(smtp, to, em.subject, em.text, [
+        { filename: `Flood-Job-Complete-${ref}.pdf`, content: allPdf, contentType: "application/pdf" },
+        { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
+      ], floodJobDoneEmailHtml(lead as never, payUrl, total));
+      return { ok: true as const, emailedTo: to, total };
     }),
 
   listSubscribers: adminProcedure.query(async () => {

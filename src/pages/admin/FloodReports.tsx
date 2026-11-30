@@ -1708,10 +1708,15 @@ function ReportForm({
     },
   });
   // 30 Nov 2026 (Benji): the customer-facing flood sends (report PDF,
-  // drying plan, certificate) are retired from the UI — nothing goes to the
-  // customer or the real estate except the invoice. Mutations stay live
-  // server-side; restore the buttons if the rule changes.
+  // drying plan, certificate) are folded into ONE send — the "Job done"
+  // button below emails invoice + report + certificate as a single PDF.
   const invoice = trpc.admin.sendInvoice.useMutation();
+  const done = trpc.admin.floodJobDone.useMutation({
+    onSuccess: async () => {
+      await utils.admin.listLeads.invalidate();
+      await utils.admin.floodReportData.invalidate({ id: data.lead.id });
+    },
+  });
 
   const num = (v: number) => (Number.isFinite(v) ? v : 0);
 
@@ -2101,15 +2106,37 @@ function ReportForm({
                 Re-invoice at {money(total)} — they've agreed a new amount
               </button>
             )}
-            {/* 30 Nov 2026 (Benji): flood jobs send NOTHING to the customer
-                or the real estate — no report PDF, no drying plan, no drying
-                certificate. Saving is silent; the only email they ever get
-                is the invoice below, once. The server mutations
-                emailFloodReport / sendFloodPlan / emailDryingCertificate
-                stay in place in case the rule ever changes. */}
+            {/* 30 Nov 2026 (Benji): ONE send per flood job — "Job done"
+                emails everything (invoice + full report + drying certificate
+                merged into a single PDF, aftercare instructions in the body)
+                to the customer and any CCs, and stamps the job invoiced.
+                Saving stays silent; nothing else goes out. */}
             <p className="mt-3 border-[1.5px] border-charcoal/25 bg-creamlight p-2.5 text-xs leading-relaxed text-charcoal/60">
-              Saving is silent — nothing here goes to the customer or the real estate. The only email they get is the invoice below, sent once.
+              Saving is silent — nothing goes to the customer or the real estate until the job's done. Then it's one email with everything in a single PDF.
             </p>
+            <button
+              type="button"
+              className="btn-pill mt-3 w-full disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={!canEmail || done.isPending}
+              title={!data.lead.email ? "No customer email on this job" : !hasSaved ? "Save the report first" : dirty ? "Save your changes first" : "One email: invoice + full report + drying certificate in a single PDF, plus the drying instructions"}
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    `Job done at ${data.lead.name}? One email goes to the customer (and any CCs) with everything in a single PDF — invoice (${money(lockedTotal ?? total)}), full flood report and drying certificate — and the job moves to Awaiting payment.`,
+                  )
+                )
+                  return;
+                done.mutate({ id: data.lead.id });
+              }}
+            >
+              {done.isPending ? "Sending…" : `Job done — email everything (${money(lockedTotal ?? total)})`}
+            </button>
+            {done.isSuccess && (
+              <p className="mt-2 text-xs font-semibold text-[#15803D]">
+                Sent to {done.data.emailedTo} — invoice, report and drying certificate in one PDF.
+              </p>
+            )}
+            {done.isError && <p className="mt-2 text-xs font-semibold text-destructive">{done.error.message}</p>}
             <button
               type="button"
               className="mt-3 w-full border-[1.5px] border-charcoal bg-charcoal px-4 py-2.5 font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
