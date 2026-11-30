@@ -276,6 +276,8 @@ export function confirmationEmail(lead: LeadRow): { subject: string; text: strin
 2. Worn tracks and spots get pre-sprayed, so the deep clean can do its best work.
 3. A deep steam clean flushes the dirt out of the carpet.
 4. We finish by grooming the carpet so it dries looking neat — most carpets dry in 4–6 hours.
+
+One thing before the day: have furniture, tables and breakables off the areas we're cleaning — we don't move furniture on a standard clean, so anything left in place gets cleaned around.
 `;
   return {
     subject: `Booking confirmed — ${BUSINESS.name} (${pt.ref})`,
@@ -362,7 +364,8 @@ export function confirmationEmailHtml(lead: LeadRow): string {
     <li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>Pre-spray &amp; spots</strong> — worn tracks and spots get sprayed first, so the deep clean can do its best work.</li>
     <li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>The deep clean</strong> — a deep steam clean flushes the dirt out of the carpet.</li>
     <li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>Groomed &amp; drying</strong> — we finish by grooming the carpet so it dries looking neat. Most carpets dry in 4–6 hours.</li>
-  </ul>` : ""}
+  </ul>
+  <p style="font-size:14px;line-height:1.55;margin:0 0 18px"><strong>One thing before the day:</strong> have furniture, tables and breakables off the areas we're cleaning — we don't move furniture on a standard clean, so anything left in place gets cleaned around.</p>` : ""}
 
   <div style="background:${BRAND.light};border-radius:8px;padding:14px 16px;margin:0 0 8px">
     <div style="font-size:14px;line-height:1.6">Anything changed? Call or text
@@ -690,7 +693,7 @@ export function reminderEmail(lead: LeadRow): { subject: string; text: string } 
   const pickup = b?.rugPickup ?? false;
   const prep = pickup
     ? `• Roll the rugs up near the door if you can — we'll be in and out in a couple of minutes.\n• They come back washed, dried and ready for the floor on Monday.`
-    : `• Have furniture, tables and clothing off the carpet areas we're cleaning before we arrive — anything left in place gets cleaned around.\n• Cracking a window or two on the day speeds up the drying.\n• Parking close to the door is a big help with the equipment.`;
+    : `• Furniture, tables and clothing need to be off the carpet areas we're cleaning before we arrive — we don't move furniture on a standard clean, so anything left in place gets cleaned around.\n• Cracking a window or two on the day speeds up the drying.\n• Parking close to the door is a big help with the equipment.`;
   return {
     subject: `See you tomorrow — ${BUSINESS.name} (${ref})`,
     text: `Hi ${firstName(lead.name)},
@@ -728,7 +731,7 @@ export function reminderEmailHtml(lead: LeadRow): string {
         "They come back washed, dried and ready for the floor on Monday.",
       ]
     : [
-        "Have furniture, tables and clothing off the carpet areas we're cleaning before we arrive — anything left in place gets cleaned around.",
+        "Furniture, tables and clothing need to be off the carpet areas before we arrive — we don't move furniture on a standard clean, so anything left in place gets cleaned around.",
         "Cracking a window or two on the day speeds up the drying.",
         "Parking close to the door is a big help with the equipment.",
       ];

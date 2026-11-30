@@ -61,6 +61,9 @@ export default function Thanks() {
                 {!b.rugPickup && (
                   <div className="mt-6 border-[1.5px] border-charcoal/20 p-5">
                     <h2 className="text-sm font-bold uppercase tracking-widest text-forest">On the day</h2>
+                    <p className="mt-3 text-sm leading-relaxed text-charcoal/75">
+                      <strong className="text-charcoal">Before we arrive:</strong> have furniture, tables and breakables off the areas we're cleaning — we don't move furniture on a standard clean, so anything left in place gets cleaned around.
+                    </p>
                     <ul className="mt-3 space-y-2.5 text-sm leading-relaxed text-charcoal/75">
                       <li><strong className="text-charcoal">1 · We arrive in your slot</strong> — we walk the job with you first and confirm the price matches your quote. No surprises.</li>
                       <li><strong className="text-charcoal">2 · Pre-spray &amp; spots</strong> — worn tracks and spots get sprayed first, so the deep clean can do its best work.</li>

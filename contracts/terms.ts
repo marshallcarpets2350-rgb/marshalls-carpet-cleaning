@@ -97,7 +97,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
     title: "7. Access, preparation and on-site requirements",
     body: [
       "7.1 The Client will provide access to the Premises at the agreed time, along with electricity and hot water for our equipment.",
-      "7.2 Please have the areas to be cleaned clear of furniture, tables, clothing, breakables and clutter before we arrive. Furniture left in place is cleaned around. Heavy items (wall units, pianos, pool tables, large entertainment units) are always cleaned around unless moving them was arranged beforehand.",
+      "7.2 Please have the areas to be cleaned clear of furniture, tables, clothing, breakables and clutter before we arrive. We don't move furniture on standard carpet, lounge, mattress or rug cleans — furniture left in place is cleaned around, and heavy items (wall units, pianos, pool tables, large entertainment units) are always cleaned around. The only time we move furniture ourselves is on flood and water-damage restoration work.",
       "7.3 Please secure pets and let us know about anything that needs special care — loose carpet edges, previous damage, or delicate fibres.",
       "7.4 Safe parking close to the Premises helps us run hoses and equipment; if parking is tricky, let us know at booking.",
     ],
@@ -128,7 +128,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
       "10.5 Seams and joins are held by tapes and adhesives that age. If a seam or join separates during cleaning, that's pre-existing deterioration showing itself, not damage from cleaning — same for the latex on bound edges and fringes.",
       "10.6 Manufacturers don't pre-shrink carpet, rugs or upholstery fabric, and dye fastness can't always be confirmed until an item is wet. We control heat and moisture carefully, but we can't accept liability for colour run, dye bleed or minor shrinkage where the item's own dyes or construction are at fault.",
       "10.7 A proper clean reveals the true condition underneath: wear, fading, traffic-lane shading, old stains or damage can look MORE noticeable once the dirt is gone. That's the carpet's real condition coming through — not something the clean caused.",
-      "10.8 We'll place protective tabs or blocks under furniture we put back. If you move furniture back onto carpet that isn't fully dry, any marks, rust or dye transfer from that furniture are the Client's risk.",
+      "10.8 On flood and water-damage restoration work, we'll place protective tabs or blocks under furniture we move and put back. If you move furniture back onto carpet that isn't fully dry, any marks, rust or dye transfer from that furniture are the Client's risk.",
       "10.9 Rugs — the honest risks. Rug washing carries a few known risks, and we'll always flag what we see at pickup:",
       {
         bullets: [

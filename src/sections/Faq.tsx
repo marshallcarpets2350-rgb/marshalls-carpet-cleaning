@@ -15,6 +15,10 @@ const FAQS = [
     a: "The opposite. Steam cleaning (hot water extraction) is the method most carpet makers actually recommend to keep your warranty valid. It's the dry-only methods that sometimes cause problems.",
   },
   {
+    q: "Do I need to move my furniture?",
+    a: "Yes — please have furniture, tables and breakables off the areas we're cleaning before we arrive. We don't move furniture on a standard clean; anything left in place is carefully cleaned around. (Flood and water-damage restoration is the one exception — moving furniture is part of that job.)",
+  },
+  {
     q: "Do you guarantee stains will come out?",
     a: "No honest cleaner does. Before we start, we'll show you which marks should come out and which are permanent — that's part of the quote, not a surprise afterwards.",
   },
