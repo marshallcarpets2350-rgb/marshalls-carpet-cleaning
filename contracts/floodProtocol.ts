@@ -50,8 +50,8 @@ export const FLOOD_PROTOCOL_STAGES: FloodProtocolStage[] = [
   },
   {
     key: "setup",
-    title: "Extraction & drying setup",
-    blurb: "Water out, treatment down, gear placed, everyone told the plan.",
+    title: "Extraction & drying — as the work's done",
+    blurb: "Tick each one only AFTER it's done — water out first, then treatment, gear placed last.",
     items: [
       { key: "extracted", label: "Standing water sucked up from every affected area" },
       { key: "underlay", label: "Underlay checked — pulled where it's saturated or contaminated" },
