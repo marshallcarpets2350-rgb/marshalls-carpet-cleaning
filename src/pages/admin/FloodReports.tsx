@@ -746,11 +746,11 @@ function FloodProtocol({ id }: { id: number }) {
             type="button"
             onClick={() => push({ ...cur, waterCategory: c.value })}
             className={`flex w-full flex-wrap items-baseline gap-x-2 border-[1.5px] px-3 py-2 text-left text-sm ${
-              cat === c.value ? "border-navy bg-navy text-white" : "border-charcoal bg-background text-charcoal"
+              cat === c.value ? "border-forest bg-mintlight text-forest" : "border-charcoal bg-background text-charcoal"
             }`}
           >
-            <span className="font-bold">{c.label}</span>
-            <span className={`text-xs ${cat === c.value ? "text-white/80" : "text-charcoal/60"}`}>— {c.hint}</span>
+            <span className="font-bold">{cat === c.value ? "✓ " : ""}{c.label}</span>
+            <span className={`text-xs ${cat === c.value ? "text-forest/70" : "text-charcoal/60"}`}>— {c.hint}</span>
           </button>
         ))}
       </div>

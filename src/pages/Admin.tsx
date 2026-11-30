@@ -3149,18 +3149,18 @@ export default function Admin() {
     const [showFloods, setShowFloods] = useState(false);
     return (
       <div>
-        <div className="mb-4 inline-flex rounded-lg border border-mist bg-white p-1">
+        <div className="mb-4 inline-flex rounded-lg border border-charcoal/30 bg-white p-1">
           <button
             type="button"
             onClick={() => setShowFloods(false)}
-            className={`rounded-md px-4 py-2 text-sm font-bold transition ${!showFloods ? "bg-navy text-white" : "text-ink/60 hover:text-navy"}`}
+            className={`rounded-md px-4 py-2 text-sm font-bold transition ${!showFloods ? "bg-forest text-white" : "text-charcoal/60 hover:text-forest"}`}
           >
             Cleans
           </button>
           <button
             type="button"
             onClick={() => setShowFloods(true)}
-            className={`rounded-md px-4 py-2 text-sm font-bold transition ${showFloods ? "bg-navy text-white" : "text-ink/60 hover:text-navy"}`}
+            className={`rounded-md px-4 py-2 text-sm font-bold transition ${showFloods ? "bg-forest text-white" : "text-charcoal/60 hover:text-forest"}`}
           >
             Flood jobs
           </button>
