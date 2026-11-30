@@ -376,11 +376,11 @@ export const FLOOD_RATES = {
   // when he has to hire extra fans himself (so $34 was hiring out at a LOSS).
   // No longer keyed to BFYB's $41 — they don't hire fans in Armidale.
   fanPerDay: 45, // drying fans, per fan per day
-  // 29 Nov 2026 late (owner gap audit): dehumidifiers bill their own hire
-  // line like the fans — flat local-priced (commercial dehu hire runs
-  // $50–60/day; BFYB bill equipment per day too). Owner to confirm the
-  // number once he's checked his own hire cost.
-  dehumidifierPerDay: 55, // refrigerant dehumidifier, per unit per day
+  // 30 Nov 2026 (owner call, Benji: "95 is good"): he owns the LARGEST
+  // Thorair dehumidifier (90L-class). Market check same day — 90L hires at
+  // $95/day, restorers bill $110–149/day — so $95 sits under everyone while
+  // paying the unit off in ~20 billed days.
+  dehumidifierPerDay: 95, // refrigerant dehumidifier, per unit per day
   // 29 Nov 2026 late (owner call): EVERY logged return visit bills at least
   // $150 — on-site time (per operator, day's labour band) and travel count
   // toward it, like BFYB's hourly shape. Their equivalent is the $289
