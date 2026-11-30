@@ -922,7 +922,11 @@ export default function Quote({
             </div>
 
             {/* ============ RIGHT: live summary ============ */}
-            <aside className="lg:sticky lg:top-24 lg:self-start lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto" aria-label="Quote summary">
+            {/* 1 Dec 2026 (Benji): sticky + internal scroll REMOVED — the
+                sliding panel hid the BFYB comparison and the Continue button
+                behind an inner scrollbar. The page now scrolls naturally and
+                the whole summary is always visible. */}
+            <aside className="lg:self-start" aria-label="Quote summary">
               <div className="offset-shadow-sm border-[1.5px] border-charcoal bg-background">
                 <div className="border-b-[1.5px] border-charcoal bg-charcoal px-6 py-4">
                   <p className="text-center font-display text-2xl font-black uppercase tracking-widest text-mint">{adminInvoice ? "Invoice total" : "Your price"}</p>

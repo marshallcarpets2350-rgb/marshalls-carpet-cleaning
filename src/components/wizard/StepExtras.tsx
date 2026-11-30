@@ -49,8 +49,19 @@ function RoomAddOnCard({
   priceNote: string;
 }) {
   const selected = rooms > 0;
+  // 1 Dec 2026 (Benji): the whole card toggles like the flat add-on cards —
+  // before, only the little "Add it" button responded, which read as broken.
+  // The stepper stops propagation so +/− doesn't toggle the card off.
+  const toggle = () => setRooms(selected ? 0 : 1);
   return (
-    <div className={`border-[1.5px] p-5 transition-colors ${selected ? "border-forest bg-mintlight" : "border-charcoal/30 bg-background"}`}>
+    <div
+      role="button"
+      tabIndex={0}
+      aria-pressed={selected}
+      onClick={toggle}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } }}
+      className={`cursor-pointer border-[1.5px] p-5 transition-colors ${selected ? "border-forest bg-mintlight" : "border-charcoal/30 bg-background hover:border-charcoal"}`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-bold text-charcoal">{title}</p>
@@ -62,16 +73,11 @@ function RoomAddOnCard({
         </p>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          aria-pressed={selected}
-          onClick={() => setRooms(selected ? 0 : 1)}
-          className={`px-3 py-1 text-sm font-bold ${selected ? "bg-forest text-background" : "border-[1.5px] border-forest text-forest"}`}
-        >
+        <span className={`inline-block px-3 py-1 text-sm font-bold ${selected ? "bg-forest text-background" : "border-[1.5px] border-forest text-forest"}`}>
           {selected ? "Added ✓" : `Add it — ${money(priceFor(1))}`}
-        </button>
+        </span>
         {selected && (
-          <span className="inline-flex items-center gap-2 text-sm font-bold text-charcoal">
+          <span className="inline-flex items-center gap-2 text-sm font-bold text-charcoal" onClick={(e) => e.stopPropagation()}>
             Rooms:
             <button type="button" aria-label="One less room" className="h-8 w-8 border-[1.5px] border-charcoal bg-background" onClick={() => setRooms(Math.max(1, rooms - 1))}>−</button>
             <span className="w-6 text-center">{rooms}</span>
