@@ -78,7 +78,7 @@ export async function sendJobCompleteFor(leadId: number): Promise<JobCompleteRes
       }
     } else {
       payUrl = await cardPayLink(lead.id, lead.email, lead.total, ref);
-      pdfs.push({ filename: `Invoice-${ref}.pdf`, content: await invoicePdfBuffer(lead), contentType: "application/pdf" });
+      pdfs.push({ filename: `Invoice-${ref}.pdf`, content: await invoicePdfBuffer(lead, payUrl), contentType: "application/pdf" });
       invoiceAttached = true;
     }
 

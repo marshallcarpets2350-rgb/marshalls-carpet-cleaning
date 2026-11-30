@@ -1404,8 +1404,11 @@ export const adminRouter = createRouter({
         .where(eq(leads.id, input.id));
 
       const leadForPdfs = { ...lead, total, quoteJson: JSON.stringify(parsed), finishedAt: lead.finishedAt ?? now };
+      // Card link BEFORE the invoice PDF so the link is printed (tappable)
+      // in the PDF itself, not just in the email (30 Nov 2026, Benji).
+      const payUrl = await cardPayLink(lead.id, lead.email!, total, ref);
       const [invPdf, repPdf, certPdf] = await Promise.all([
-        invoicePdfBuffer(leadForPdfs as never),
+        invoicePdfBuffer(leadForPdfs as never, payUrl),
         floodReportPdfBuffer(lead as never, (parsed.flood as never) ?? null, report, lines, total, [...photos, ...visitPhotos], visits, protocol),
         dryingCertificatePdfBuffer(lead as never, report, visits, protocol),
       ]);
@@ -1422,7 +1425,6 @@ export const adminRouter = createRouter({
       }
       const allPdf = Buffer.from(await merged.save());
 
-      const payUrl = await cardPayLink(lead.id, lead.email!, total, ref);
       const ccList = (report.ccEmails ?? "")
         .split(",")
         .map((e) => e.trim())

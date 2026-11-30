@@ -81,7 +81,7 @@ export async function sendInvoiceFor(leadId: number, force = false): Promise<Inv
     const ref = bookingReference(lead);
     const payUrl = await cardPayLink(lead.id, lead.email, lead.total, ref);
     const reviewUrl = (await getSetting("google_review_url"))?.trim() || null;
-    const pdf = await invoicePdfBuffer(lead);
+    const pdf = await invoicePdfBuffer(lead, payUrl);
     const em = invoiceEmail(lead, payUrl, reviewUrl);
     // Rich HTML version — boxed details, card-pay button, and the payment
     // reference rendered big/red/underlined inside the builder itself.

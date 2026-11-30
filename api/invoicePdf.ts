@@ -87,7 +87,7 @@ export function invoiceDueDate(lead: InvoiceLead): Date {
   return d;
 }
 
-export async function invoicePdfBuffer(lead: InvoiceLead): Promise<Buffer> {
+export async function invoicePdfBuffer(lead: InvoiceLead, payUrl: string | null = null): Promise<Buffer> {
   const PDF = await loadPdfKit();
   const ref = bookingReference(lead as never);
   let breakdown: Breakdown = {};
@@ -210,7 +210,6 @@ export async function invoicePdfBuffer(lead: InvoiceLead): Promise<Buffer> {
           ? `BSB ${BUSINESS.bankBsb} · Account ${BUSINESS.bankAccount} (${BUSINESS.bankName})`
           : `contact us for the account details`,
       },
-      { label: "Card", color: HOT_GREEN, text: "use the secure payment link in the email this invoice came with" },
     ];
     for (const p of payLines) {
       doc.font("Helvetica-Bold").fontSize(10).fillColor(p.color)
@@ -219,6 +218,20 @@ export async function invoicePdfBuffer(lead: InvoiceLead): Promise<Buffer> {
         .text(` ${p.text}`, { width: CONTENT_W - 28 });
       y = doc.y + 4;
     }
+    // Card — the pay link listed right in the PDF, tappable on the phone
+    // (30 Nov 2026, Benji: "for the card payment it should be listed there
+    // as well and on the email"). Falls back to pointing at the email when
+    // there's no link (e.g. internal print).
+    doc.font("Helvetica-Bold").fontSize(10).fillColor(HOT_GREEN)
+      .text("•  Card:", MARGIN + 14, y, { width: CONTENT_W - 28, continued: true });
+    if (payUrl) {
+      doc.font("Helvetica-Bold").fillColor(HOT_GREEN)
+        .text(` Pay ${money(lead.total)} by card now — tap here`, { width: CONTENT_W - 28, link: payUrl, underline: true });
+    } else {
+      doc.font("Helvetica").fillColor(BRAND.charcoal)
+        .text(" use the secure payment link in the email this invoice came with", { width: CONTENT_W - 28 });
+    }
+    y = doc.y + 4;
     y += 8;
     doc.roundedRect(MARGIN, payTop, CONTENT_W, y - payTop, 8).lineWidth(1.25).stroke(BRAND.blue);
     y += 8;
