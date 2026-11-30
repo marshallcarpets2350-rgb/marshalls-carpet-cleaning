@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { BUSINESS } from "@contracts/rates";
+import { FEATURES } from "@contracts/features";
 import logo from "@/assets/logo.webp";
 import { FairyLights, LogoMask, PromoTag, SeasonBanner, SeasonalStyles } from "@/components/Seasonal";
 import iconCarpet from "@/assets/icons/carpet-cleaning.png";
@@ -42,6 +43,8 @@ const MAIN_NAV: NavItem[] = [
 const MORE_NAV: NavItem[] = [
   { emoji: "★", label: "Reviews", to: "/reviews" },
   { emoji: "📸", label: "Our work", to: "/work" },
+  // Tile & grout appears the day FEATURES.tileGrout flips (truck mount).
+  ...(FEATURES.tileGrout ? [{ emoji: "🧱", label: "Tile & grout", to: "/tile-grout" } as NavItem] : []),
   { icon: iconAreas, label: "Areas we cover", to: "/areas" },
   { emoji: "❔", label: "FAQ", to: "/faq" },
 ];

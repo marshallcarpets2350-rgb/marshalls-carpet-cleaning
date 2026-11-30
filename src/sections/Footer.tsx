@@ -1,4 +1,5 @@
 import { BUSINESS } from "@contracts/rates";
+import { FEATURES } from "@contracts/features";
 import NewsletterForm from "@/components/NewsletterForm";
 import { SeasonalFooterLine } from "@/components/Seasonal";
 import logo from "@/assets/logo.webp";
@@ -49,6 +50,8 @@ export default function Footer() {
               <li><a href="/end-of-lease-carpet-cleaning-armidale" className="text-background/75 no-underline hover:text-mint">End-of-lease cleans</a></li>
               <li><a href="/pet-urine-carpet-cleaning-armidale" className="text-background/75 no-underline hover:text-mint">Pet urine &amp; odour</a></li>
               <li><a href="/commercial-carpet-cleaning-armidale" className="text-background/75 no-underline hover:text-mint">Commercial &amp; real estate</a></li>
+              {/* Appears when FEATURES.tileGrout flips (truck mount). */}
+              {FEATURES.tileGrout && <li><a href="/tile-grout" className="text-background/75 no-underline hover:text-mint">Tile &amp; grout cleaning</a></li>}
               <li><a href="/carpet-cleaning-cost-armidale" className="text-background/75 no-underline hover:text-mint">What does it cost?</a></li>
             </ul>
           </div>

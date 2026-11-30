@@ -323,6 +323,61 @@ export default function Flood() {
           </div>
         </section>
 
+        {/* ============ property managers & insurers (30 Nov 2026, Benji:
+            the flood system's insurer-grade reports are the wedge into every
+            agency in town) ============ */}
+        <section className="border-t-[1.5px] border-charcoal bg-charcoal py-14 text-background md:py-20">
+          <div className="mx-auto max-w-6xl px-4 md:px-6">
+            <p className="text-sm font-bold uppercase tracking-widest text-mint">For property managers &amp; insurers</p>
+            <h2 className="mt-2 font-display text-3xl font-black md:text-5xl">
+              Reports your assessor will actually accept.
+            </h2>
+            <p className="mt-3 max-w-2xl text-background/80">
+              Every flood job leaves with documentation built for a claim, not
+              a tax invoice with "drying" scrawled on it. One email at the end
+              of the job carries the lot — to you, the landlord and the
+              assessor at once.
+            </p>
+            <div className="mt-8 grid gap-5 md:grid-cols-3">
+              <div className="border-[1.5px] border-background/40 p-6">
+                <p className="font-bold">The paperwork, done properly</p>
+                <ul className="mt-3 space-y-1.5 text-sm text-background/75">
+                  <li>• Full insurer report — scope, areas affected, contents damage</li>
+                  <li>• Moisture readings per room, every visit, dated</li>
+                  <li>• Thermal imaging finds water behind skirtings &amp; under floors</li>
+                  <li>• Drying certificate when readings clear</li>
+                </ul>
+              </div>
+              <div className="border-[1.5px] border-background/40 p-6">
+                <p className="font-bold">Built for your workflow</p>
+                <ul className="mt-3 space-y-1.5 text-sm text-background/75">
+                  <li>• Work-order numbers referenced on every document</li>
+                  <li>• Invoices addressed to your agency, itemised for the trust account</li>
+                  <li>• Tenant sign-off captured on site each visit</li>
+                  <li>• 30-day accounts for agencies by arrangement</li>
+                </ul>
+              </div>
+              <div className="border-[1.5px] border-background/40 p-6">
+                <p className="font-bold">Fast when it matters</p>
+                <ul className="mt-3 space-y-1.5 text-sm text-background/75">
+                  <li>• 24/7 emergency attendance across the New England</li>
+                  <li>• After-hours rates stated up front — no surprises on the ledger</li>
+                  <li>• Photos, readings and dates the assessor asks for, first time</li>
+                </ul>
+              </div>
+            </div>
+            <p className="mt-8 text-sm text-background/70">
+              Managing a property with water damage right now?{" "}
+              <a href="#emergency-form" className="font-bold text-mint">Log it in four answers</a>
+              {" "}or call{" "}
+              <a href={BUSINESS.phoneHref} className="font-bold text-mint">{BUSINESS.phone}</a>
+              {" "}— and email{" "}
+              <a href={`mailto:${BUSINESS.email}`} className="font-bold text-mint">{BUSINESS.email}</a>
+              {" "}to set up an agency account before the next one.
+            </p>
+          </div>
+        </section>
+
         {/* ============ emergency form ============ */}
         <section id="emergency-form" className="border-t-[1.5px] border-charcoal bg-background py-14 md:py-20">
           <div className="mx-auto max-w-3xl px-4 md:px-6">
