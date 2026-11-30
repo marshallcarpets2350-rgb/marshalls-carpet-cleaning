@@ -258,12 +258,29 @@ export async function floodReportPdfBuffer(
         ["equipmentCollected", "equipment collected"],
       ];
       visits.forEach((v, i) => {
-        if (y > PAGE_H - 200) { doc.addPage(); y = MARGIN; }
+        // Each visit is one bordered CARD (30 Nov 2026, Benji: "make it look
+        // really professional") — header band, work + conditions, ticked
+        // checks, then the moisture readings as a proper table with a
+        // DRY/WET status column (≤16% = dry, same as the certificate).
+        const workLines = v.workDone?.trim() ? Math.ceil(v.workDone.trim().length / 80) : 0;
+        const noteLines = v.notes.trim() ? Math.ceil(v.notes.trim().length / 80) : 0;
+        const est =
+          40 +
+          (workLines ? workLines * 13 + 6 : 0) +
+          18 +
+          (CHECK_LABELS.some(([k]) => v.checks[k]) ? 18 : 0) +
+          (v.readings.length > 0 ? 24 + v.readings.length * 15 + 10 : 0) +
+          (noteLines ? noteLines * 13 + 4 : 0) +
+          (v.photos.length > 0 ? 16 : 0) +
+          (v.signedBy?.trim() || v.signatureDataUrl ? 42 : 0) +
+          20;
+        if (y + est > PAGE_H - 60) { doc.addPage(); y = MARGIN; }
+        const cardTop = y;
         doc.rect(MARGIN, y, CONTENT_W, 24).fill(BRAND.light);
         doc.rect(MARGIN, y, 3, 24).fill(BRAND.blue);
         doc.font("Helvetica-Bold").fontSize(10.5).fillColor(BRAND.charcoal)
           .text(`Visit ${i + 1} — ${fmtDate(v.visitedAt)}`, MARGIN + 12, y + 7, { width: CONTENT_W - 24, lineBreak: false });
-        y += 32;
+        y += 30;
         if (v.workDone && v.workDone.trim()) {
           doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal).text(safe(`Work done: ${v.workDone.trim()}`), MARGIN + 12, y, { width: CONTENT_W - 24, lineGap: 2 });
           y = doc.y + 6;
@@ -279,23 +296,37 @@ export async function floodReportPdfBuffer(
         if (v.fansRunning > 0) cond.push(`${v.fansRunning} fan${v.fansRunning > 1 ? "s" : ""} running`);
         if (v.dehumidifiersRunning > 0) cond.push(`${v.dehumidifiersRunning} dehumidifier${v.dehumidifiersRunning > 1 ? "s" : ""} running`);
         if (cond.length > 0) {
-          doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal).text(safe(cond.join("  ·  ")), MARGIN + 12, y, { width: CONTENT_W - 24 });
+          doc.font("Helvetica").fontSize(9.5).fillColor(BRAND.grey).text(safe(cond.join("  ·  ")), MARGIN + 12, y, { width: CONTENT_W - 24 });
           y = doc.y + 6;
         }
         const done = CHECK_LABELS.filter(([k]) => v.checks[k]).map(([, label]) => label);
         if (done.length > 0) {
-          doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal).text(safe(`Checks: ${done.join(", ")}`), MARGIN + 12, y, { width: CONTENT_W - 24 });
+          doc.font("Helvetica").fontSize(9.5).fillColor(BRAND.charcoal).text(safe(`Checks: ${done.join(", ")}`), MARGIN + 12, y, { width: CONTENT_W - 24 });
           y = doc.y + 6;
         }
         if (v.readings.length > 0) {
-          doc.font("Helvetica-Bold").fontSize(9.5).fillColor(BRAND.grey).text("Moisture readings", MARGIN + 12, y, { width: CONTENT_W - 24 });
-          y = doc.y + 4;
-          for (const r of v.readings) {
-            if (y > PAGE_H - 80) { doc.addPage(); y = MARGIN; }
+          const colArea = MARGIN + 12;
+          const colRead = RIGHT - 168;
+          const colStatus = RIGHT - 96;
+          const ty = y;
+          doc.font("Helvetica-Bold").fontSize(8.5).fillColor(BRAND.blue)
+            .text("MOISTURE READINGS", colArea, ty, { lineBreak: false })
+            .font("Helvetica-Bold").fillColor(BRAND.grey)
+            .text("READING", colRead, ty, { width: 66, align: "right", lineBreak: false })
+            .text("STATUS", colStatus, ty, { width: 72, align: "right", lineBreak: false });
+          y = ty + 14;
+          doc.moveTo(colArea, y - 3).lineTo(RIGHT - 12, y - 3).lineWidth(0.75).stroke(BRAND.blue);
+          v.readings.forEach((r, ri) => {
+            const ry = y;
+            const dry = r.percent <= 16;
+            if (ri % 2 === 0) doc.rect(colArea - 4, ry - 2, RIGHT - 8 - (colArea - 4), 14).fill("#F2F7FC");
             doc.font("Helvetica").fontSize(9.5).fillColor(BRAND.charcoal)
-              .text(safe(`${r.location} — ${r.percent}%`), MARGIN + 24, y, { width: CONTENT_W - 36 });
-            y = doc.y + 2;
-          }
+              .text(safe(r.location), colArea, ry, { width: colRead - colArea - 10, lineBreak: false })
+              .text(`${r.percent}%`, colRead, ry, { width: 66, align: "right", lineBreak: false })
+              .font("Helvetica-Bold").fillColor(dry ? "#15803D" : "#B45309")
+              .text(dry ? "DRY" : "WET", colStatus, ry, { width: 72, align: "right", lineBreak: false });
+            y = ry + 14;
+          });
           y += 4;
         }
         if (v.notes.trim()) {
@@ -311,7 +342,6 @@ export async function floodReportPdfBuffer(
         // to the name so the assessor sees the tenant agreed (29 Nov 2026
         // late gap audit).
         if (v.signedBy?.trim() || v.signatureDataUrl) {
-          if (y > PAGE_H - 110) { doc.addPage(); y = MARGIN; }
           const sig = signatureBuffer(v.signatureDataUrl);
           if (sig) {
             try { doc.image(sig, MARGIN + 12, y, { fit: [110, 30], align: "left" }); } catch { /* bad PNG — name line still prints */ }
@@ -324,7 +354,9 @@ export async function floodReportPdfBuffer(
             y = doc.y + 4;
           }
         }
-        y += 10;
+        // Card border wraps the whole visit (drawn last, over the band).
+        doc.roundedRect(MARGIN, cardTop, CONTENT_W, y - cardTop + 6, 6).lineWidth(1).stroke("#C9D4DE");
+        y += 16;
       });
     }
 

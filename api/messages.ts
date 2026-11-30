@@ -211,6 +211,36 @@ function ctaBox(inner: string): string {
   </div>`;
 }
 
+// Payment-option title colours (30 Nov 2026, Benji: "hot pink, hot green,
+// hot orange") — same trio on the invoice PDF.
+const HOT_GREEN = "#16A34A"; // card
+const HOT_ORANGE = "#F97316"; // PayID
+const HOT_PINK = "#E91E63"; // bank transfer
+
+/** HOW TO PAY box — hot-coloured option titles, one simple organised line
+ *  under each. Shared by the invoice, job-complete and flood job-done
+ *  emails so they all match. */
+function howToPayBox(payUrl: string | null, total: number): string {
+  const cardRow = payUrl
+    ? `<div style="margin:2px 0 10px">
+      <div style="font-size:13px;font-weight:800;letter-spacing:1px;color:${HOT_GREEN}">CARD</div>
+      <div style="font-size:14px;line-height:1.5;margin-top:2px"><a href="${esc(payUrl)}" style="color:${HOT_GREEN};font-weight:bold">Pay ${money(total)} by card now →</a></div>
+    </div>`
+    : "";
+  return `<div style="border:1.5px solid ${BRAND.blue};border-radius:8px;padding:14px 16px;margin:0 0 18px">
+    <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin-bottom:8px">HOW TO PAY</div>
+    ${cardRow}
+    <div style="margin:2px 0 10px">
+      <div style="font-size:13px;font-weight:800;letter-spacing:1px;color:${HOT_ORANGE}">PAYID — INSTANT BANK TRANSFER</div>
+      <div style="font-size:14px;line-height:1.5;margin-top:2px">${esc(BUSINESS.payId)}</div>
+    </div>
+    <div style="margin:2px 0">
+      <div style="font-size:13px;font-weight:800;letter-spacing:1px;color:${HOT_PINK}">BANK TRANSFER</div>
+      <div style="font-size:14px;line-height:1.5;margin-top:2px">${BUSINESS.bankBsb ? `BSB ${esc(BUSINESS.bankBsb)} · account ${esc(BUSINESS.bankAccount)} (${esc(BUSINESS.bankName)})` : `call ${esc(BUSINESS.phone)} and we'll sort it`}</div>
+    </div>
+  </div>`;
+}
+
 function promiseBox(): string {
   // 11 Nov 2026 (owner call): the 7-day fix-it promise is retired from
   // customer-facing copy — "it suggests we make mistakes". Kept as a no-op
@@ -1324,12 +1354,6 @@ export function invoiceEmailHtml(lead: LeadRow, payUrl: string | null, reviewUrl
   const wo = workOrderNumberOf(lead);
   const woRow = wo ? detailRow("WORK ORDER", `<strong>${esc(wo)}</strong>`) : "";
   const property = lead.address?.trim() ? shortAddress(lead.address) + (lead.suburb && !lead.address.includes(lead.suburb) ? `, ${lead.suburb}` : "") : (lead.suburb ?? "");
-  const cardButton = payUrl
-    ? `<a href="${esc(payUrl)}" style="display:inline-block;background:${BRAND.blue};color:#ffffff;padding:12px 20px;border-radius:8px;font-weight:bold;text-decoration:none;margin:4px 0 10px">Pay ${money(lead.total)} by card now</a><br>`
-    : "";
-  const bankLine = BUSINESS.bankBsb
-    ? `<li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>Bank transfer:</strong> BSB ${esc(BUSINESS.bankBsb)} · account ${esc(BUSINESS.bankAccount)} (${esc(BUSINESS.bankName)})</li>`
-    : `<li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>Cash or bank transfer:</strong> call ${esc(BUSINESS.phone)} and we'll sort it</li>`;
   const review = reviewUrl
     ? ctaBox(`<strong>Happy with the result?</strong> A quick Google review honestly helps our little local business more than anything — it takes about a minute:<br>
     <a href="${esc(reviewUrl)}" style="display:inline-block;background:${BRAND.blue};color:#ffffff;padding:10px 18px;border-radius:8px;font-weight:bold;text-decoration:none;margin-top:10px">Leave a Google review</a>`)
@@ -1368,14 +1392,7 @@ export function invoiceEmailHtml(lead: LeadRow, payUrl: string | null, reviewUrl
     <div style="font-size:13px;line-height:1.5;color:${BRAND.charcoal};margin-top:6px">So your payment lands straight against your job, no matter how you pay.</div>
   </div>
 
-  <div style="border:1.5px solid ${BRAND.blue};border-radius:8px;padding:14px 16px;margin:0 0 18px">
-    <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin-bottom:8px">HOW TO PAY</div>
-    ${cardButton}
-    <ul style="margin:0;padding-left:20px">
-      <li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>PayID (instant):</strong> ${esc(BUSINESS.payId)}</li>
-      ${bankLine}
-    </ul>
-  </div>
+  ${howToPayBox(payUrl, lead.total)}
 
   ${promiseBox()}
   ${review}
@@ -1489,14 +1506,7 @@ export function jobCompleteEmailHtml(
     <div style="font-size:26px;font-weight:800;color:#B91C1C;text-decoration:underline;margin-top:4px">${esc(ref)}</div>
     <div style="font-size:13px;line-height:1.5;color:${BRAND.charcoal};margin-top:6px">So your payment lands straight against your job, no matter how you pay.</div>
   </div>
-  <div style="border:1.5px solid ${BRAND.blue};border-radius:8px;padding:14px 16px;margin:0 0 18px">
-    <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin-bottom:8px">HOW TO PAY</div>
-    ${payUrl ? `<a href="${esc(payUrl)}" style="display:inline-block;background:${BRAND.blue};color:#ffffff;padding:12px 20px;border-radius:8px;font-weight:bold;text-decoration:none;margin:4px 0 10px">Pay ${money(lead.total)} by card now</a><br>` : ""}
-    <ul style="margin:0;padding-left:20px">
-      <li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>PayID (instant):</strong> ${esc(BUSINESS.payId)}</li>
-      ${BUSINESS.bankBsb ? `<li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>Bank transfer:</strong> BSB ${esc(BUSINESS.bankBsb)} · account ${esc(BUSINESS.bankAccount)} (${esc(BUSINESS.bankName)})</li>` : ""}
-    </ul>
-  </div>`;
+  ${howToPayBox(payUrl, lead.total)}`;
 
   const care = carpet
     ? `<div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin:0 0 6px">A COUPLE OF QUICK CARE NOTES</div>

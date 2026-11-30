@@ -21,6 +21,12 @@ const MARGIN = 56;
 const CONTENT_W = PAGE_W - MARGIN * 2;
 const RIGHT = PAGE_W - MARGIN;
 
+// Payment-option title colours (30 Nov 2026, Benji: "hot pink, hot green,
+// hot orange") — same trio in the invoice/job-done emails.
+const HOT_GREEN = "#16A34A"; // card
+const HOT_ORANGE = "#F97316"; // PayID
+const HOT_PINK = "#E91E63"; // bank transfer
+
 async function loadPdfKit(): Promise<typeof PDFDocumentT> {
   if (!PDFDocument) {
     // Indirect dynamic import so the bundler leaves pdfkit in node_modules.
@@ -193,15 +199,24 @@ export async function invoicePdfBuffer(lead: InvoiceLead): Promise<Buffer> {
     doc.font("Helvetica-Bold").fontSize(10).fillColor(BRAND.blue)
       .text("HOW TO PAY", MARGIN + 14, y, { width: CONTENT_W - 28, lineBreak: false });
     y = doc.y + 8;
-    const payLines = [
-      `PayID (instant bank transfer): ${BUSINESS.payId}`,
-      BUSINESS.bankBsb
-        ? `Bank transfer: BSB ${BUSINESS.bankBsb} · Account ${BUSINESS.bankAccount} (${BUSINESS.bankName})`
-        : `Bank transfer: contact us for the account details`,
-      `Card: use the secure payment link in the email this invoice came with`,
+    // Coloured option titles (hot green card / hot orange PayID / hot pink
+    // bank), plain detail after — matches the email HOW TO PAY boxes.
+    const payLines: { label: string; color: string; text: string }[] = [
+      { label: "PayID (instant bank transfer)", color: HOT_ORANGE, text: BUSINESS.payId },
+      {
+        label: "Bank transfer",
+        color: HOT_PINK,
+        text: BUSINESS.bankBsb
+          ? `BSB ${BUSINESS.bankBsb} · Account ${BUSINESS.bankAccount} (${BUSINESS.bankName})`
+          : `contact us for the account details`,
+      },
+      { label: "Card", color: HOT_GREEN, text: "use the secure payment link in the email this invoice came with" },
     ];
     for (const p of payLines) {
-      doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal).text(`•  ${p}`, MARGIN + 14, y, { width: CONTENT_W - 28 });
+      doc.font("Helvetica-Bold").fontSize(10).fillColor(p.color)
+        .text(`•  ${p.label}:`, MARGIN + 14, y, { width: CONTENT_W - 28, continued: true })
+        .font("Helvetica").fillColor(BRAND.charcoal)
+        .text(` ${p.text}`, { width: CONTENT_W - 28 });
       y = doc.y + 4;
     }
     y += 8;
