@@ -1213,9 +1213,12 @@ export function invoiceSms(lead: LeadRow): string {
   return `${BUSINESS.name}: thanks for having us — invoice ${ref} for ${money(lead.total)} is in your email (5-day terms). PayID ${BUSINESS.payId}, put ${ref} in the description. Questions? Call ${BUSINESS.phone}.`;
 }
 
-/** Rich HTML twin of the invoice email. The payment reference stays big, red
- *  and underlined (customers quote it in their transfer), and the card pay
- *  link becomes a proper button. */
+/** Rich HTML twin of the invoice email — rebuilt 30 Nov 2026 to a formal
+ *  document standard (owner: "top notch, borders, professional"): PREPARED
+ *  FOR / PROPERTY box up top so agencies can file by address, boxed job
+ *  details, big TOTAL DUE, a red payment-reference panel mirroring the PDF
+ *  (customers quote it in their transfer), then the bordered HOW TO PAY
+ *  box with the card pay link as a proper button. */
 export function invoiceEmailHtml(lead: LeadRow, payUrl: string | null, reviewUrl: string | null): string {
   const ref = bookingReference(lead);
   const b = parseBooking(lead);
@@ -1231,7 +1234,7 @@ export function invoiceEmailHtml(lead: LeadRow, payUrl: string | null, reviewUrl
   const madeOutRow = addressee !== lead.name ? detailRow("MADE OUT TO", `<strong>${esc(addressee)}</strong>`) : "";
   const wo = workOrderNumberOf(lead);
   const woRow = wo ? detailRow("WORK ORDER", `<strong>${esc(wo)}</strong>`) : "";
-  const refHtml = `<span style="font-size:1.2em;font-weight:800;color:#B91C1C;text-decoration:underline">${esc(ref)}</span>`;
+  const property = lead.address?.trim() ? shortAddress(lead.address) + (lead.suburb && !lead.address.includes(lead.suburb) ? `, ${lead.suburb}` : "") : (lead.suburb ?? "");
   const cardButton = payUrl
     ? `<a href="${esc(payUrl)}" style="display:inline-block;background:${BRAND.blue};color:#ffffff;padding:12px 20px;border-radius:8px;font-weight:bold;text-decoration:none;margin:4px 0 10px">Pay ${money(lead.total)} by card now</a><br>`
     : "";
@@ -1243,10 +1246,23 @@ export function invoiceEmailHtml(lead: LeadRow, payUrl: string | null, reviewUrl
     <a href="${esc(reviewUrl)}" style="display:inline-block;background:${BRAND.blue};color:#ffffff;padding:10px 18px;border-radius:8px;font-weight:bold;text-decoration:none;margin-top:10px">Leave a Google review</a>`)
     : "";
   return emailFrame(`
-  ${mailHeading("INVOICE", `Reference ${refHtml} &nbsp;·&nbsp; 5-day terms${dueLabel ? ` — due <strong>${esc(dueLabel)}</strong>` : ""}`)}
+  ${mailHeading("INVOICE", `Reference <strong>${esc(ref)}</strong> &nbsp;·&nbsp; 5-day terms${dueLabel ? ` — due <strong>${esc(dueLabel)}</strong>` : ""}`)}
 
   <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
-  Thanks for having us${jobIso ? ` on ${esc(longDateLabel(jobIso))}` : ""} — your invoice is attached as a PDF.</p>
+  Thanks for having us${jobIso ? ` on ${esc(longDateLabel(jobIso))}` : ""} — your invoice is attached as a PDF, and the details below match it.</p>
+
+  <div style="background:${BRAND.light};border:1.5px solid ${BRAND.blue};border-radius:8px;padding:14px 16px;margin:0 0 18px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+      <tr>
+        <td style="font-size:12px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};width:120px;vertical-align:top">PREPARED FOR</td>
+        <td style="font-size:14.5px;font-weight:bold;color:${BRAND.charcoal}">${esc(lead.name)}</td>
+      </tr>
+      ${property ? `<tr>
+        <td style="font-size:12px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};vertical-align:top;padding-top:10px">PROPERTY</td>
+        <td style="font-size:14.5px;font-weight:bold;color:${BRAND.charcoal};padding-top:10px">${esc(property)}</td>
+      </tr>` : ""}
+    </table>
+  </div>
 
   ${detailsBox(
     detailRow("WHAT WAS DONE", `<strong>${esc(serviceSummary(input, b?.rugPickup ?? false))}</strong>`) +
@@ -1257,6 +1273,12 @@ export function invoiceEmailHtml(lead: LeadRow, payUrl: string | null, reviewUrl
 
   ${totalBox(lead.total, `5-day terms${dueLabel ? ` — due ${dueLabel}` : ""}`, "TOTAL DUE")}
 
+  <div style="border:1.5px solid #B91C1C;border-left:6px solid #B91C1C;border-radius:8px;background:#FEF2F2;padding:14px 16px;margin:0 0 18px">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#B91C1C">PAYMENT REFERENCE — PUT THIS IN THE PAYMENT DESCRIPTION</div>
+    <div style="font-size:26px;font-weight:800;color:#B91C1C;text-decoration:underline;margin-top:4px">${esc(ref)}</div>
+    <div style="font-size:13px;line-height:1.5;color:${BRAND.charcoal};margin-top:6px">So your payment lands straight against your job, no matter how you pay.</div>
+  </div>
+
   <div style="border:1.5px solid ${BRAND.blue};border-radius:8px;padding:14px 16px;margin:0 0 18px">
     <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin-bottom:8px">HOW TO PAY</div>
     ${cardButton}
@@ -1264,7 +1286,6 @@ export function invoiceEmailHtml(lead: LeadRow, payUrl: string | null, reviewUrl
       <li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>PayID (instant):</strong> ${esc(BUSINESS.payId)}</li>
       ${bankLine}
     </ul>
-    <div style="font-size:13px;line-height:1.5;color:${BRAND.grey};margin-top:8px">Put ${refHtml} in the payment description so it lands straight against your job.</div>
   </div>
 
   ${promiseBox()}
@@ -1374,6 +1395,11 @@ export function jobCompleteEmailHtml(
       : "Your receipt was emailed to you when you paid — sing out if you'd like another copy."}</p>`
     : `${totalBox(lead.total, `5-day terms${dueLabel ? ` — due ${dueLabel}` : ""}`, "TOTAL DUE")}
   <p style="font-size:13px;line-height:1.6;color:${BRAND.grey};margin:0 0 18px">Your invoice is attached as a PDF.</p>
+  <div style="border:1.5px solid #B91C1C;border-left:6px solid #B91C1C;border-radius:8px;background:#FEF2F2;padding:14px 16px;margin:0 0 18px">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#B91C1C">PAYMENT REFERENCE — PUT THIS IN THE PAYMENT DESCRIPTION</div>
+    <div style="font-size:26px;font-weight:800;color:#B91C1C;text-decoration:underline;margin-top:4px">${esc(ref)}</div>
+    <div style="font-size:13px;line-height:1.5;color:${BRAND.charcoal};margin-top:6px">So your payment lands straight against your job, no matter how you pay.</div>
+  </div>
   <div style="border:1.5px solid ${BRAND.blue};border-radius:8px;padding:14px 16px;margin:0 0 18px">
     <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin-bottom:8px">HOW TO PAY</div>
     ${payUrl ? `<a href="${esc(payUrl)}" style="display:inline-block;background:${BRAND.blue};color:#ffffff;padding:12px 20px;border-radius:8px;font-weight:bold;text-decoration:none;margin:4px 0 10px">Pay ${money(lead.total)} by card now</a><br>` : ""}
@@ -1381,7 +1407,6 @@ export function jobCompleteEmailHtml(
       <li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>PayID (instant):</strong> ${esc(BUSINESS.payId)}</li>
       ${BUSINESS.bankBsb ? `<li style="margin:6px 0;font-size:14px;line-height:1.5"><strong>Bank transfer:</strong> BSB ${esc(BUSINESS.bankBsb)} · account ${esc(BUSINESS.bankAccount)} (${esc(BUSINESS.bankName)})</li>` : ""}
     </ul>
-    <div style="font-size:13px;line-height:1.5;color:${BRAND.grey};margin-top:8px">Put ${refHtml} in the payment description so it lands straight against your job.</div>
   </div>`;
 
   const care = carpet

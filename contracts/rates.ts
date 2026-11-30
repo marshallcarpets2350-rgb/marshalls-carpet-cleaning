@@ -1459,7 +1459,19 @@ export function firstNameOf(fullName: string): string {
     "mr", "mrs", "ms", "miss", "mx", "dr", "prof", "rev", "fr", "sir",
     "madam", "master", "mt", "st",
   ]);
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  const trimmed = fullName.trim();
+  // Business / agency names have no first name — greet with "there" rather
+  // than chopping the first word (30 Nov 2026, after the First National
+  // Real Estate invoice went out headed "Hi First,"). Keywords cover the
+  // usual agencies and local businesses; "&", "/", "—" and "–" are dead
+  // giveaways too ("Smith & Jones", "Ray White — Armidale").
+  if (
+    /[&/—–]/.test(trimmed) ||
+    /\b(real estate|realty|pty|ltd|limited|national|properties|property|group|council|motel|hotel|inn|kitchens|library|club|strata|agency|holdings|developments?|constructions?|builders|church|school|college|centre|center|services|solutions|homes|apartments|estates?|company|invest\w*|bank|association|inc|corp|partners|brokers)\b/i.test(trimmed)
+  ) {
+    return "there";
+  }
+  const parts = trimmed.split(/\s+/).filter(Boolean);
   let first = parts[0] ?? "";
   if (parts.length > 1 && TITLES.has(first.toLowerCase().replace(/\./g, ""))) {
     first = parts[1];

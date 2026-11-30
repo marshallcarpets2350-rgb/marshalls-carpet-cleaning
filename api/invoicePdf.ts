@@ -140,6 +140,7 @@ export async function invoicePdfBuffer(lead: InvoiceLead): Promise<Buffer> {
 
     // ── Details block ───────────────────────────────────────────────
     row("Invoice no.", ref);
+    row("Invoice date", auDate(new Date()));
     row("Job date", auDate(jobDateOf(lead)));
     // Agency work-order number (12 Nov 2026) — their accounts team matches
     // the payment to this, so it sits up in the details block.
@@ -186,8 +187,11 @@ export async function invoicePdfBuffer(lead: InvoiceLead): Promise<Buffer> {
     doc.font("Helvetica-Bold").fontSize(12).fillColor(BRAND.blue).text(money(lead.total), RIGHT - 117, y + 9, { width: 103, align: "right" });
     y += 44;
 
-    // ── How to pay ──────────────────────────────────────────────────
-    doc.font("Helvetica-Bold").fontSize(11).fillColor(BRAND.blue).text("How to pay", MARGIN, y, { width: CONTENT_W });
+    // ── How to pay (bordered panel, matches the email) ──────────────
+    const payTop = y;
+    y += 12;
+    doc.font("Helvetica-Bold").fontSize(10).fillColor(BRAND.blue)
+      .text("HOW TO PAY", MARGIN + 14, y, { width: CONTENT_W - 28, lineBreak: false });
     y = doc.y + 8;
     const payLines = [
       `PayID (instant bank transfer): ${BUSINESS.payId}`,
@@ -197,10 +201,12 @@ export async function invoicePdfBuffer(lead: InvoiceLead): Promise<Buffer> {
       `Card: use the secure payment link in the email this invoice came with`,
     ];
     for (const p of payLines) {
-      doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal).text(`•  ${p}`, MARGIN, y, { width: CONTENT_W });
+      doc.font("Helvetica").fontSize(10).fillColor(BRAND.charcoal).text(`•  ${p}`, MARGIN + 14, y, { width: CONTENT_W - 28 });
       y = doc.y + 4;
     }
-    y += 4;
+    y += 8;
+    doc.roundedRect(MARGIN, payTop, CONTENT_W, y - payTop, 8).lineWidth(1.25).stroke(BRAND.blue);
+    y += 8;
     // Loud payment reference — customers paying by PayID/bank quote this in
     // the description, so it has to be unmissable: big, red, underlined.
     doc.rect(MARGIN, y, CONTENT_W, 48).fill("#FEF2F2");
@@ -216,12 +222,21 @@ export async function invoicePdfBuffer(lead: InvoiceLead): Promise<Buffer> {
       .text("No GST has been charged — not registered for GST.", MARGIN, y, { width: CONTENT_W });
 
     // ── Van banner anchored to the bottom of the page ───────────────
-    const vanW = CONTENT_W;
-    const vanH = Math.round((vanW * 753) / 1400);
-    const vanY = PAGE_H - 40 - vanH;
-    doc.image(brandVan(), MARGIN, vanY, { width: vanW });
-    doc.font("Helvetica-Oblique").fontSize(10).fillColor(BRAND.blue)
-      .text("Thanks for having us — see you next clean.", MARGIN, vanY - 22, { width: CONTENT_W, align: "center" });
+    // Sized to the space actually left after the content (30 Nov 2026 —
+    // long invoices pushed the Terms/GST lines into the tagline). Shrinks
+    // proportionally; skipped entirely when the page is genuinely full.
+    const natH = Math.round((CONTENT_W * 753) / 1400);
+    const availH = PAGE_H - 40 - (y + 34); // 34px: tagline + breathing room
+    const scale = Math.min(1, availH / natH);
+    if (scale > 0.45) {
+      const vanW = Math.round(CONTENT_W * scale);
+      const vanH = Math.round(natH * scale);
+      const vanX = MARGIN + Math.round((CONTENT_W - vanW) / 2);
+      const vanY = PAGE_H - 40 - vanH;
+      doc.font("Helvetica-Oblique").fontSize(10).fillColor(BRAND.blue)
+        .text("Thanks for having us — see you next clean.", MARGIN, vanY - 20, { width: CONTENT_W, align: "center" });
+      doc.image(brandVan(), vanX, vanY, { width: vanW });
+    }
     doc.end();
   });
 }
