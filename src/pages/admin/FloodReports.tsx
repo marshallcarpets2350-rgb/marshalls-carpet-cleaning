@@ -18,6 +18,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { trpc } from "@/providers/trpc";
+import { LeadEmailEditor } from "@/components/LeadEmailEditor";
 import { BUSINESS, FLOOD_RATES, floodReportCharges, money, type FloodPrices, type FloodVisitTravel } from "@contracts/rates";
 import {
   EMPTY_PROTOCOL,
@@ -1761,7 +1762,14 @@ function ReportForm({
       <p className="mt-1 text-sm text-charcoal/70">
         {[data.lead.address, data.lead.suburb].filter(Boolean).join(", ")}
         {" · "}{data.lead.phone}
-        {data.lead.email ? ` · ${data.lead.email}` : " · no email on file"}
+      </p>
+      <p className="mt-1 text-sm text-charcoal/70">
+        {data.lead.email ? data.lead.email : "no email on file"}
+        <LeadEmailEditor
+          id={data.lead.id}
+          email={data.lead.email}
+          refresh={() => void utils.admin.floodReportData.invalidate({ id: data.lead.id })}
+        />
       </p>
 
       {data.flood && (

@@ -281,6 +281,20 @@ export const adminRouter = createRouter({
       return { ok: true as const, invoiceTo: to || null };
     }),
 
+  // Swap or clear the email on a job (30 Nov 2026, Benji) — for when the
+  // invoice needs to go to someone else (the agency's accounts dept, a
+  // property manager, the actual tenant). Blank clears it; anything that
+  // emails the customer is gated on a saved email anyway.
+  setLeadEmail: adminProcedure
+    .input(z.object({ id: z.number(), email: z.string().trim().toLowerCase().max(320).email().or(z.literal("")) }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [row] = await db.select().from(leads).where(eq(leads.id, input.id)).limit(1);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
+      await db.update(leads).set({ email: input.email }).where(eq(leads.id, input.id));
+      return { ok: true as const, email: input.email || null };
+    }),
+
   // Agency work orders (owner call 12 Nov 2026): the PropertyTree-style
   // work-order number prints on the invoice/receipt so the agency accounts
   // team can match the payment; the document itself (photo or PDF) is stored

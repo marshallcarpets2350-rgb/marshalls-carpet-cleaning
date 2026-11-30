@@ -2,6 +2,7 @@ import { useRef, useState, type ChangeEvent } from "react";
 import { Link } from "react-router";
 import { trpc } from "@/providers/trpc";
 import FloodReports from "@/pages/admin/FloodReports";
+import { LeadEmailEditor } from "@/components/LeadEmailEditor";
 import Quote from "@/pages/Quote";
 import {
   BFYB_UNDERCUT_PERCENT,
@@ -1721,7 +1722,10 @@ export default function Admin() {
                         <a href={`tel:${r.phone}`} className="text-forest">{r.phone}</a>
                         {" · "}
                         <strong>Email:</strong>{" "}
-                        <a href={`mailto:${r.email}`} className="text-forest">{r.email}</a>
+                        {r.email
+                          ? <a href={`mailto:${r.email}`} className="text-forest">{r.email}</a>
+                          : <span className="text-charcoal/50">none</span>}
+                        <LeadEmailEditor id={r.id} email={r.email} />
                       </p>
                       {/* Quote-only rows (no booking date): book it in, or
                           invoice it if the job's already done — the server
@@ -3338,7 +3342,10 @@ export default function Admin() {
                         <a href={`tel:${r.phone}`} className="text-forest">{r.phone}</a>
                         {" · "}
                         <strong>Email:</strong>{" "}
-                        <a href={`mailto:${r.email}`} className="text-forest">{r.email}</a>
+                        {r.email
+                          ? <a href={`mailto:${r.email}`} className="text-forest">{r.email}</a>
+                          : <span className="text-charcoal/50">none</span>}
+                        <LeadEmailEditor id={r.id} email={r.email} />
                       </p>
                       {where && <p className="mt-1"><strong>Address:</strong> {where}</p>}
                       <p className="mt-1">
