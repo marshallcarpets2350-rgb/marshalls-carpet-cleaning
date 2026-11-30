@@ -624,25 +624,32 @@ export default function Quote({
       {!adminMode && <FlowArt />}
       <main className={adminMode ? "" : "bg-creamlight py-12 pb-32 md:py-16 md:pb-36 lg:pb-16"}>
         <div className={adminMode ? "" : "mx-auto max-w-6xl px-4 md:px-6"}>
-          <h1 className="font-display text-4xl font-black leading-tight text-charcoal md:text-6xl">
-            {adminMode ? (adminInvoice ? "Invoice a job." : "Price a job.") : "Book your clean."}
-          </h1>
-          <p className="mt-3 max-w-xl text-lg text-charcoal/75">
-            {adminMode
-              ? adminInvoice
-                ? "For a job that's already done — answer your way down, the price moves as you go. Hit send and the invoice emails straight out: no date blocked, nothing booked in."
-                : "The same calculator the customers get — answer your way down, the price moves as you go. No date needed: save it as a quote and book the day in later when they say yes."
-              : "Work your way down the page — the price updates as you answer. Lounges and mattresses can join the same visit further down. Nothing is booked or charged until we confirm it with you."}
-            {!adminMode && (
-              <>
-                {" "}Rugs are their own{" "}
-                <Link to="/rugs" className="font-bold text-forest underline-offset-4 hover:underline">
-                  Friday pick-up &amp; clean
-                </Link>
-                .
-              </>
-            )}
-          </p>
+          {/* 1 Dec 2026 (Benji): on the admin review/save page the "Price a
+              job." title + description just push the actual check-it content
+              down — hide them once the wizard flips to review. */}
+          {!(adminMode && review) && (
+            <>
+              <h1 className="font-display text-4xl font-black leading-tight text-charcoal md:text-6xl">
+                {adminMode ? (adminInvoice ? "Invoice a job." : "Price a job.") : "Book your clean."}
+              </h1>
+              <p className="mt-3 max-w-xl text-lg text-charcoal/75">
+                {adminMode
+                  ? adminInvoice
+                    ? "For a job that's already done — answer your way down, the price moves as you go. Hit send and the invoice emails straight out: no date blocked, nothing booked in."
+                    : "The same calculator the customers get — answer your way down, the price moves as you go. No date needed: save it as a quote and book the day in later when they say yes."
+                  : "Work your way down the page — the price updates as you answer. Lounges and mattresses can join the same visit further down. Nothing is booked or charged until we confirm it with you."}
+                {!adminMode && (
+                  <>
+                    {" "}Rugs are their own{" "}
+                    <Link to="/rugs" className="font-bold text-forest underline-offset-4 hover:underline">
+                      Friday pick-up &amp; clean
+                    </Link>
+                    .
+                  </>
+                )}
+              </p>
+            </>
+          )}
 
           {(adminInvoice || adminAgency) && (
             <div className="mt-6 max-w-md space-y-4 border-[1.5px] border-charcoal bg-background p-4">
