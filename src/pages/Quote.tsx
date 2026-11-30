@@ -509,6 +509,9 @@ export default function Quote({
         saveAgency: adminAgency,
         quote: quoteInput,
         sendEmail: sendQuoteEmail,
+        // 1 Dec 2026 (Benji): payment method picked on the review page —
+        // saved on the quote, carried into the booking on conversion.
+        payment: payment === "invoice" ? null : (payment ?? null),
       });
       return;
     }
@@ -910,17 +913,43 @@ export default function Quote({
                   }
                   aboveSubmit={
                     adminMode ? (
-                      <label className="mb-4 flex items-center gap-3 border-[1.5px] border-charcoal/30 bg-creamlight px-4 py-3 text-sm font-bold text-charcoal">
-                        <input
-                          type="checkbox"
-                          checked={sendQuoteEmail}
-                          onChange={(e) => setSendQuoteEmail(e.target.checked)}
-                          className="h-5 w-5"
-                        />
-                        {adminInvoice
-                          ? `Email the invoice to ${contact.email || "them"} now`
-                          : `Email this quote to ${contact.email || "them"} when I save it`}
-                      </label>
+                      <>
+                        {/* 1 Dec 2026 (Benji): choose how the customer pays —
+                            the admin wizard skips the public payment step, so
+                            the choice lives here on the review page. */}
+                        <div className="mb-4 border-[1.5px] border-charcoal/30 bg-creamlight px-4 py-3">
+                          <p className="text-sm font-bold text-charcoal">How are they paying?</p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {([
+                              ["pay-now", "Card (link in the email)"],
+                              ["payid", "PayID"],
+                              ["bank-transfer", "Bank transfer"],
+                              ["cash", "Cash on the day"],
+                            ] as const).map(([value, label]) => (
+                              <button
+                                key={value}
+                                type="button"
+                                aria-pressed={payment === value}
+                                onClick={() => setPayment(value)}
+                                className={`border-[1.5px] px-3 py-1.5 text-sm font-bold ${payment === value ? "border-forest bg-forest text-background" : "border-charcoal/40 bg-background text-charcoal"}`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <label className="mb-4 flex items-center gap-3 border-[1.5px] border-charcoal/30 bg-creamlight px-4 py-3 text-sm font-bold text-charcoal">
+                          <input
+                            type="checkbox"
+                            checked={sendQuoteEmail}
+                            onChange={(e) => setSendQuoteEmail(e.target.checked)}
+                            className="h-5 w-5"
+                          />
+                          {adminInvoice
+                            ? `Email the invoice to ${contact.email || "them"} now`
+                            : `Email this quote to ${contact.email || "them"} when I save it`}
+                        </label>
+                      </>
                     ) : undefined
                   }
                 />

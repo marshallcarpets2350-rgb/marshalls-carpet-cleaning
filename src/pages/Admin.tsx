@@ -350,6 +350,112 @@ function QuoteOnlyActions({
   );
 }
 
+// Quotes tab (1 Dec 2026, Benji): every quote saved from the admin builder
+// waits here until it's booked in or invoiced. Open a card for the
+// customer's details + how they're paying, then pick a day and slot to put
+// it on the run sheet (or send the invoice if the job's already done).
+// Module-level per the OwingBadge rule — its own listLeads subscription, so
+// a refresh here never re-renders the Admin parent.
+function QuotesTab() {
+  const leads = trpc.admin.listLeads.useQuery();
+  const [openId, setOpenId] = useState<number | null>(null);
+
+  if (leads.isPending) return <p>Loading…</p>;
+  const rows = (leads.data ?? [])
+    .filter(
+      (r) =>
+        !r.finishedAt &&
+        !r.invoiceSentAt &&
+        !r.paidOnline &&
+        !r.paidOfflineAt &&
+        safeParse(r.quoteJson)?.quoteOnly &&
+        !parseBooking(r.bookingJson)?.preferredDate,
+    )
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || b.id - a.id);
+
+  return (
+    <div>
+      <h2 className="font-display text-xl font-black uppercase tracking-wide text-charcoal">
+        Quotes ({rows.length})
+      </h2>
+      <p className="mt-1 text-sm text-charcoal/70">
+        Saved quotes that haven't been booked in yet. Press one, pick a day
+        and a time, and it's on the run sheet — or send the invoice if the
+        job's already done.
+      </p>
+      {rows.length === 0 ? (
+        <p className="mt-6 text-charcoal/70">
+          No quotes waiting — quotes you save in New quote land here until they're booked in.
+        </p>
+      ) : (
+        <ul className="mt-6 space-y-3">
+          {rows.map((r) => {
+            const quote = safeParse(r.quoteJson);
+            const booking = parseBooking(r.bookingJson);
+            const open = openId === r.id;
+            return (
+              <li key={r.id} className="border-[1.5px] border-charcoal bg-background">
+                <button
+                  type="button"
+                  className="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left hover:bg-mintlight/50"
+                  onClick={() => setOpenId(open ? null : r.id)}
+                  aria-expanded={open}
+                >
+                  <span>
+                    <span className="font-bold text-charcoal">
+                      <ServiceDots kinds={serviceKinds(quote?.input ?? null)} />{" "}
+                      MCC-{String(r.id).padStart(4, "0")} · {r.name}
+                    </span>
+                    <span className="block text-sm text-charcoal/60">
+                      {r.suburb || "Suburb n/a"} · quoted {new Date(r.createdAt).toLocaleDateString("en-AU")}
+                    </span>
+                    <span className="mt-0.5 block text-sm font-semibold text-charcoal/80">
+                      {serviceSummary(quote?.input ?? null, booking?.rugPickup ?? false)}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-4">
+                    <span className="font-bold text-charcoal">{money(r.total)}</span>
+                    <span className="border border-[#1A6FD1] bg-[#1A6FD1] px-2 py-0.5 text-xs font-bold uppercase text-background">
+                      Quote
+                    </span>
+                  </span>
+                </button>
+                {open && (
+                  <div className="border-t border-charcoal/20 p-4">
+                    <p className="text-sm">
+                      <strong>Phone:</strong>{" "}
+                      {r.phone
+                        ? <a href={`tel:${r.phone}`} className="text-forest">{r.phone}</a>
+                        : <span className="text-charcoal/50">none</span>}
+                      {" · "}
+                      <strong>Email:</strong>{" "}
+                      {r.email
+                        ? <a href={`mailto:${r.email}`} className="text-forest">{r.email}</a>
+                        : <span className="text-charcoal/50">none</span>}
+                      <LeadEmailEditor id={r.id} email={r.email} />
+                    </p>
+                    {quote?.payment && (
+                      <p className="mt-2 text-sm">
+                        <strong>Paying by:</strong> {PAYMENT_LABELS[quote.payment]}
+                      </p>
+                    )}
+                    <QuoteOnlyActions
+                      id={r.id}
+                      suburb={r.suburb}
+                      quoteJson={r.quoteJson}
+                      invoiceSentAt={r.invoiceSentAt}
+                    />
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 // Invoice tab (17 Nov 2026, Ben): real-estate work orders. Pick the agency
 // from the saved list — their contact person/phone/email autofill the
 // wizard; a new agency or edited details save automatically when the invoice
@@ -790,12 +896,13 @@ function DotLegend() {
 
 const TOKEN_KEY = "mcc_admin_token";
 
-type Tab = "overview" | "runsheet" | "leads" | "owing" | "newquote" | "invoice" | "finished" | "clients" | "flood" | "availability" | "subscribers" | "newsletter" | "discounts" | "settings";
+type Tab = "overview" | "runsheet" | "leads" | "quotes" | "owing" | "newquote" | "invoice" | "finished" | "clients" | "flood" | "availability" | "subscribers" | "newsletter" | "discounts" | "settings";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "overview", label: "Overview" },
   { key: "runsheet", label: "Run sheet" },
   { key: "leads", label: "Jobs" },
+  { key: "quotes", label: "Quotes" },
   { key: "owing", label: "Awaiting payment" },
   { key: "newquote", label: "New quote" },
   { key: "invoice", label: "Invoice" },
@@ -990,6 +1097,7 @@ export default function Admin() {
         {tab === "overview" && <Overview onGo={setTab} />}
         {tab === "runsheet" && <RunSheet />}
         {tab === "leads" && <Leads />}
+        {tab === "quotes" && <QuotesTab />}
         {tab === "owing" && <AwaitingPayment />}
         {tab === "newquote" && <NewQuotePanel key={quoteKey} onStartOver={() => setQuoteKey((k) => k + 1)} />}
         {tab === "invoice" && <InvoicePanel />}
@@ -4295,6 +4403,8 @@ function resizeImage(file: File): Promise<string> {
 function safeParse(json: string): {
   input?: QuoteInput;
   breakdown?: { lines: { label: string; amount: number }[]; travelFee: number };
+  quoteOnly?: boolean;
+  payment?: "pay-now" | "payid" | "bank-transfer" | "cash" | null;
 } | null {
   try {
     return JSON.parse(json);

@@ -390,7 +390,7 @@ export const adminRouter = createRouter({
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Quote not found" });
       if (row.finishedAt)
         throw new TRPCError({ code: "BAD_REQUEST", message: "That job's already finished or invoiced" });
-      let quote: { quoteOnly?: boolean; input?: QuoteInput; notes?: string } = {};
+      let quote: { quoteOnly?: boolean; input?: QuoteInput; notes?: string; payment?: "pay-now" | "payid" | "bank-transfer" | "cash" | null } = {};
       try { quote = JSON.parse(row.quoteJson); } catch { /* fall through */ }
       if (!quote.quoteOnly || !quote.input)
         throw new TRPCError({ code: "BAD_REQUEST", message: "Only a quote-only job can be booked in" });
@@ -419,7 +419,9 @@ export const adminRouter = createRouter({
         condition: meta.condition ?? {},
         recommended: meta.recommended ?? null,
         access: meta.access ?? { method: null, agency: "", spot: "", code: "", name: "", mobile: "", parking: null },
-        payment: meta.payment ?? null,
+        // 1 Dec 2026: the payment method picked when the quote was built
+        // rides into the booking (was always null before).
+        payment: meta.payment ?? quote.payment ?? null,
         preferredDate: input.date,
         preferredSlot: input.slot,
         confirmBy: "either",
@@ -740,6 +742,10 @@ export const adminRouter = createRouter({
         saveAgency: z.boolean().optional(),
         quote: quoteInputSchema,
         sendEmail: z.boolean().optional(),
+        // 1 Dec 2026 (Benji): how the customer will pay — picked in the
+        // admin builder, stored on the quote, carried into booking_json
+        // when the quote converts to a booking.
+        payment: z.enum(["pay-now", "payid", "bank-transfer", "cash"]).nullable().optional(),
       }),
     )
     .mutation(async ({ input }) => {
@@ -765,6 +771,7 @@ export const adminRouter = createRouter({
           input: quote,
           breakdown,
           quoteOnly: true,
+          payment: input.payment ?? null,
           notes: input.notes || undefined,
         }),
         bookingJson: bookingMetaJson(input),
@@ -841,6 +848,10 @@ export const adminRouter = createRouter({
         saveAgency: z.boolean().optional(),
         quote: quoteInputSchema,
         sendEmail: z.boolean().optional(),
+        // 1 Dec 2026 (Benji): how the customer will pay — picked in the
+        // admin builder, stored on the quote, carried into booking_json
+        // when the quote converts to a booking.
+        payment: z.enum(["pay-now", "payid", "bank-transfer", "cash"]).nullable().optional(),
       }),
     )
     .mutation(async ({ input }) => {
@@ -867,6 +878,7 @@ export const adminRouter = createRouter({
           breakdown,
           quoteOnly: true,
           invoiced: true,
+          payment: input.payment ?? null,
           notes: input.notes || undefined,
         }),
         bookingJson: bookingMetaJson(input),
