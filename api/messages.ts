@@ -113,6 +113,22 @@ function firstName(name: string): string {
   return firstNameOf(name);
 }
 
+/** Who we're saying hi to. Agency jobs (real estate picked on the form,
+ *  30 Nov 2026, Benji — the Ray White flood went out headed "Hi Ray,"):
+ *  greet the business by its FULL name — "Hi Ray White Armidale,". The
+ *  agency markers (contactName / invoiceTo / workOrderNumber) only exist on
+ *  agency-made jobs, so their presence means the lead name is a business.
+ *  Plain customers keep the first-name greeting. */
+function greetName(lead: LeadRow): string {
+  let meta: Record<string, unknown> = {};
+  try { if (lead.bookingJson) meta = JSON.parse(lead.bookingJson) as Record<string, unknown>; } catch { /* fall through */ }
+  if (!meta.contactName && !meta.invoiceTo && !meta.workOrderNumber) {
+    try { if (lead.quoteJson) meta = { ...meta, ...(JSON.parse(lead.quoteJson) as Record<string, unknown>) }; } catch { /* fall through */ }
+  }
+  if (meta.contactName || meta.invoiceTo || meta.workOrderNumber) return lead.name.trim();
+  return firstName(lead.name);
+}
+
 function whenLine(b: BookingDetails): string {
   if (!b.preferredDate) return "Time to be confirmed — we'll call you";
   const day = longDateLabel(b.preferredDate);
@@ -311,7 +327,7 @@ One thing before the day: have furniture, tables and breakables off the areas we
 `;
   return {
     subject: `Booking confirmed — ${BUSINESS.name} (${pt.ref})`,
-    text: `Hi ${firstName(lead.name)},
+    text: `Hi ${greetName(lead)},
 
 Beauty — you're booked in with ${BUSINESS.name}.
 
@@ -350,7 +366,7 @@ export function confirmationEmailHtml(lead: LeadRow): string {
     Reference <strong>${esc(pt.ref)}</strong>${bookedOn ? ` &nbsp;·&nbsp; Booked ${bookedOn}` : ""}
   </div>
 
-  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
+  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
   Beauty — you're booked in with ${esc(BUSINESS.name)}. Here are your booking details:</p>
 
   <div style="background:${BRAND.light};border-radius:8px;padding:12px 16px;margin:0 0 16px">
@@ -663,8 +679,8 @@ export function followUpEmail(
     ? `\nIf you're happy with the result, a quick Google review honestly helps our little local business more than anything — it takes about a minute:\n${reviewUrl}\n`
     : "";
   return {
-    subject: `All done — thanks for having us, ${firstName(lead.name)}`,
-    text: `Hi ${firstName(lead.name)},
+    subject: `All done — thanks for having us, ${greetName(lead)}`,
+    text: `Hi ${greetName(lead)},
 
 That's your ${serviceSummary(input, b?.rugPickup ?? false).toLowerCase()} all finished — thanks for choosing ${BUSINESS.name}.
 ${carpet ? `\nA couple of quick care notes:\n• Try to keep feet off the carpet for the first couple of hours — with the windows cracked or fans on it's usually dry within 2–6 hours.\n• Furniture can go back once the carpet's dry to the touch.\n` : ""}
@@ -701,7 +717,7 @@ export function followUpEmailHtml(lead: LeadRow, reviewUrl: string | null): stri
   return emailFrame(`
   ${mailHeading("✔ ALL DONE")}
 
-  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
+  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
   That's your ${esc(what)} all finished — thanks for choosing ${esc(BUSINESS.name)}.</p>
 
   ${care}
@@ -726,7 +742,7 @@ export function reminderEmail(lead: LeadRow): { subject: string; text: string } 
     : `• Furniture, tables and clothing need to be off the carpet areas we're cleaning before we arrive — we don't move furniture on a standard clean, so anything left in place gets cleaned around.\n• Cracking a window or two on the day speeds up the drying.\n• Parking close to the door is a big help with the equipment.`;
   return {
     subject: `See you tomorrow — ${BUSINESS.name} (${ref})`,
-    text: `Hi ${firstName(lead.name)},
+    text: `Hi ${greetName(lead)},
 
 Quick reminder — we're in tomorrow. ${b ? whenLine(b) : "We'll confirm the exact time by text."}
 
@@ -768,7 +784,7 @@ export function reminderEmailHtml(lead: LeadRow): string {
   return emailFrame(`
   ${mailHeading("SEE YOU TOMORROW", `Reference <strong>${esc(ref)}</strong>`)}
 
-  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
+  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
   Quick reminder — we're in tomorrow. <strong>${esc(b ? whenLine(b) : "We'll confirm the exact time by text.")}</strong></p>
 
   ${detailsBox(
@@ -816,7 +832,7 @@ export function rugPickedUpEmail(lead: LeadRow): { subject: string; text: string
   const paid = lead.paidOnline || lead.paidOfflineAt;
   return {
     subject: `We've got your rugs — back ${back} (${ref})`,
-    text: `Hi ${firstName(lead.name)},
+    text: `Hi ${greetName(lead)},
 
 Just a quick one — we've picked up your ${what} and they're in for their wash.
 
@@ -851,7 +867,7 @@ export function rugPickedUpEmailHtml(lead: LeadRow): string {
   return emailFrame(`
   ${mailHeading("WE'VE GOT YOUR RUGS", `Reference <strong>${esc(ref)}</strong>`)}
 
-  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
+  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
   Just a quick one — we've picked up your ${esc(what)} and they're in for their wash.</p>
 
   ${detailsBox(
@@ -878,8 +894,8 @@ export function nudgeEmail(lead: LeadRow): { subject: string; text: string } {
   const what = serviceSummary(input, b?.rugPickup ?? false).toLowerCase();
   const where = lead.suburb ? ` in ${lead.suburb}` : "";
   return {
-    subject: `Time for a freshen-up, ${firstName(lead.name)}?`,
-    text: `Hi ${firstName(lead.name)},
+    subject: `Time for a freshen-up, ${greetName(lead)}?`,
+    text: `Hi ${greetName(lead)},
 
 It's been about six months since we cleaned your ${what}${where} — that's about how long a clean stays at its best before everyday soil starts working back into the fibres.
 
@@ -910,7 +926,7 @@ export function nudgeEmailHtml(lead: LeadRow): string {
   return emailFrame(`
   ${mailHeading("TIME FOR A FRESHEN-UP?")}
 
-  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
+  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
   It's been about six months since we cleaned your ${esc(what)}${esc(where)} — that's about how long a clean stays at its best before everyday soil starts working back into the fibres.</p>
 
   <div style="border:1.5px solid ${BRAND.blue};border-radius:8px;padding:14px 16px;margin:0 0 18px">
@@ -952,8 +968,8 @@ export function winbackEmail(lead: LeadRow): { subject: string; text: string } {
   const optOut = `\n\nP.S. Rather not get these reminders? Call or text ${BUSINESS.phone} and we'll take you off the list.`;
   if (winbackPreChristmas()) {
     return {
-      subject: `Getting the house Christmas-ready, ${firstName(lead.name)}?`,
-      text: `Hi ${firstName(lead.name)},
+      subject: `Getting the house Christmas-ready, ${greetName(lead)}?`,
+      text: `Hi ${greetName(lead)},
 
 Christmas is coming up fast — and if the family (or the in-laws) are descending this year, now's the time to get the ${what} freshened up before the December rush.
 
@@ -969,8 +985,8 @@ ${BUSINESS.phone} · ${BUSINESS.email}${optOut}`,
     };
   }
   return {
-    subject: `Time for a freshen-up, ${firstName(lead.name)}?`,
-    text: `Hi ${firstName(lead.name)},
+    subject: `Time for a freshen-up, ${greetName(lead)}?`,
+    text: `Hi ${greetName(lead)},
 
 It's been a while since we cleaned your ${what} — carpets stay at their best with a clean every 6–12 months, before everyday soil works back into the fibres.
 
@@ -999,14 +1015,14 @@ export function winbackEmailHtml(lead: LeadRow): string {
   const what = serviceSummary(input, b?.rugPickup ?? false).toLowerCase();
   const christmas = winbackPreChristmas();
   const body = christmas
-    ? `<p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
+    ? `<p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
   Christmas is coming up fast — and if the family (or the in-laws) are descending this year, now's the time to get the ${esc(what)} freshened up before the December rush.</p>
 
   ${ctaBox(`<strong>We finish up for the year on Friday 18 December</strong> and the December slots are already filling.<br>
     <a href="https://marshallscarpetcleaning.com.au/quote" style="display:inline-block;background:${BRAND.blue};color:#ffffff;padding:10px 18px;border-radius:8px;font-weight:bold;text-decoration:none;margin-top:10px">Get my price in 60 seconds</a>`)}
 
   <p style="font-size:14px;line-height:1.6;margin:0 0 18px">The price you see is the price you pay — no surprises on the day.</p>`
-    : `<p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
+    : `<p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
   It's been a while since we cleaned your ${esc(what)} — carpets stay at their best with a clean every 6–12 months, before everyday soil works back into the fibres.</p>
 
   <div style="border:1.5px solid ${BRAND.blue};border-radius:8px;padding:14px 16px;margin:0 0 18px">
@@ -1043,7 +1059,7 @@ export function floodReportEmail(
   });
   return {
     subject: `Your flood & water damage report — ${BUSINESS.name} (${ref})`,
-    text: `Hi ${firstName(lead.name)},
+    text: `Hi ${greetName(lead)},
 
 Your flood & water damage report is attached as a PDF — it covers what we found, the work we did, the drying status and the itemised charges. It's written for your insurer: forward it straight to them with your claim.
 
@@ -1066,7 +1082,7 @@ export function dryingCertificateEmail(lead: LeadRow): { subject: string; text: 
   const ref = bookingReference(lead);
   return {
     subject: `Drying certificate for ${lead.address || "the property"} — ${BUSINESS.name} (${ref})`,
-    text: `Hi ${firstName(lead.name)},
+    text: `Hi ${greetName(lead)},
 
 Good news — the drying at ${lead.address || "the property"} is confirmed complete. Attached is your drying certificate (${ref}): the final moisture readings for each area, all in the normal dry range.
 
@@ -1095,7 +1111,7 @@ export function floodPlanEmail(
   const dirty = (opts.waterCategory ?? 1) >= 2;
   return {
     subject: `The drying plan for ${lead.address || "your place"} — ${BUSINESS.name} (${ref})`,
-    text: `Hi ${firstName(lead.name)},
+    text: `Hi ${greetName(lead)},
 
 Now that ${gearLine} is set up at ${lead.address || "the property"}, here's the plan while everything dries:
 
@@ -1127,7 +1143,7 @@ export function floodJobDoneEmail(
   const where = lead.address || "the property";
   return {
     subject: `All done — ${where} is confirmed dry + your invoice (${ref})`,
-    text: `Hi ${firstName(lead.name)},
+    text: `Hi ${greetName(lead)},
 
 Good news — the drying at ${where} is confirmed complete and the job's all done. Everything is in the ONE attached PDF:
 
@@ -1165,7 +1181,7 @@ export function floodJobDoneEmailHtml(lead: LeadRow, payUrl: string | null, tota
   return emailFrame(`
   ${mailHeading("✔ ALL DONE — CONFIRMED DRY", `Reference <strong>${esc(ref)}</strong> &nbsp;·&nbsp; ${esc(where)}`)}
 
-  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
+  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
   Good news — the drying at ${esc(where)} is confirmed complete and the job's all done. <strong>Everything is in the one attached PDF</strong>:</p>
 
   ${detailsBox(
@@ -1220,7 +1236,7 @@ export function receiptEmail(lead: LeadRow): { subject: string; text: string } {
           : "Paid on the day";
   return {
     subject: `Receipt — ${BUSINESS.legalName} (${ref})`,
-    text: `Hi ${firstName(lead.name)},
+    text: `Hi ${greetName(lead)},
 
 Thanks again — your receipt is attached as a PDF. Keep it for your records (handy if a real estate or property manager needs proof of the clean).
 
@@ -1256,7 +1272,7 @@ export function receiptEmailHtml(lead: LeadRow): string {
   return emailFrame(`
   ${mailHeading("RECEIPT", `Reference <strong>${esc(ref)}</strong> &nbsp;·&nbsp; ${esc(jobDate)}`)}
 
-  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
+  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
   Thanks again — your receipt is attached as a PDF. Keep it for your records (handy if a real estate or property manager needs proof of the clean).</p>
 
   ${detailsBox(
@@ -1307,7 +1323,7 @@ export function invoiceEmail(
     : "";
   return {
     subject: `Invoice — ${BUSINESS.legalName} (${ref})`,
-    text: `Hi ${firstName(lead.name)},
+    text: `Hi ${greetName(lead)},
 
 Thanks for having us${jobIso ? ` on ${longDateLabel(jobIso)}` : ""} — your invoice is attached as a PDF.
 
@@ -1361,7 +1377,7 @@ export function invoiceEmailHtml(lead: LeadRow, payUrl: string | null, reviewUrl
   return emailFrame(`
   ${mailHeading("INVOICE", `Reference <strong>${esc(ref)}</strong> &nbsp;·&nbsp; 5-day terms${dueLabel ? ` — due <strong>${esc(dueLabel)}</strong>` : ""}`)}
 
-  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
+  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
   Thanks for having us${jobIso ? ` on ${esc(longDateLabel(jobIso))}` : ""} — your invoice is attached as a PDF, and the details below match it.</p>
 
   <div style="background:${BRAND.light};border:1.5px solid ${BRAND.blue};border-radius:8px;padding:14px 16px;margin:0 0 18px">
@@ -1442,7 +1458,7 @@ export function jobCompleteEmail(
     : "";
   return {
     subject: `All done — job complete ${paid ? "+ receipt" : "+ invoice"} (${ref})`,
-    text: `Hi ${firstName(lead.name)},
+    text: `Hi ${greetName(lead)},
 
 That's your ${serviceSummary(input, b?.rugPickup ?? false).toLowerCase()} all finished — thanks for choosing ${BUSINESS.name}. Everything from the job is in this one email.
 
@@ -1522,7 +1538,7 @@ export function jobCompleteEmailHtml(
   return emailFrame(`
   ${mailHeading("✔ ALL DONE — JOB COMPLETE", `Reference ${paid ? esc(ref) : refHtml} &nbsp;·&nbsp; ${esc(jobDate)}`)}
 
-  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(firstName(lead.name))},<br><br>
+  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
   That's your ${esc(serviceSummary(input, b?.rugPickup ?? false).toLowerCase())} all finished — thanks for choosing ${esc(BUSINESS.name)}. Everything from the job is in this one email.</p>
 
   ${detailsBox(
