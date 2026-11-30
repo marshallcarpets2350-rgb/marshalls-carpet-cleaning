@@ -193,19 +193,16 @@ export function StepExtras({
             onToggle={() => setEnzymePreSpray(!enzymePreSpray)}
           />
         )}
-        {/* Carpet protection (Scotchgard stain shield) — HIDDEN 30 Nov 2026
-            (Benji: "take it off until I order some"). The rate, the
-            protectionRooms state and the computeQuote line all stay live, so
-            restoring = deleting this comment and uncommenting the card.
-            Old stored quotes with protection keep their frozen totals. */}
-        {/* <RoomAddOnCard
+        {/* Carpet protection (Scotchgard stain shield) — hidden 30 Nov 2026,
+            restored 1 Dec 2026 (Benji: "Scotch guard ordered"). */}
+        <RoomAddOnCard
           title="Carpet protection — stain shield"
           desc="An invisible shield sprayed on after the clean. Spills bead up on top instead of soaking in, so the next accident or knocked-over cuppa blots straight out. Handy with pets, kids or renters."
           rooms={protectionRooms}
           setRooms={setProtectionRooms}
           priceFor={(n) => n * RATES.protection.perRoom}
           priceNote="per room"
-        /> */}
+        />
       </div>
     </div>
   );
