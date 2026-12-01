@@ -1118,6 +1118,13 @@ export interface FloodDayOneInfo {
   noSleeping: boolean;
   runningTotal: number;
   invoiced: boolean;
+  // Expected-final-cost projection (1 Dec 2026, Benji: "build what u think
+  // is best"): the best-guess landing figure if drying runs to the planned
+  // gear days, plus the rough cost of each extra day — so the agent/owner
+  // sees the ceiling on day one and there's no bill shock at the end.
+  // null when the job's already invoiced (the frozen figure IS the answer)
+  // or there's no gear on site to project.
+  expected: { total: number; perExtraDay: number; visitFee: number } | null;
 }
 
 function waterCatLine(cat: 1 | 2 | 3 | null): string | null {
@@ -1153,6 +1160,9 @@ export function floodDayOneEmail(lead: LeadRow, info: FloodDayOneInfo): { subjec
   const costLine = info.invoiced
     ? `Cost to date: ${money(info.runningTotal)} as invoiced.`
     : `Running total so far: ${money(info.runningTotal)} — it only moves with drying time (return visits and gear days). Nothing is final until the gear comes off, and you'll see the full itemised breakdown with the invoice.`;
+  const expectedLine = info.expected
+    ? `\nIf it dries in the usual few days, expect the final figure to land around ${money(info.expected.total)}. If drying runs longer, each extra day of gear adds about ${money(info.expected.perExtraDay)}, plus ${money(info.expected.visitFee)} for each extra visit — the moisture readings decide, and you'll hear from us the day the gear comes off.`
+    : "";
   return {
     subject: `Day 1 update — ${where} water damage restoration (${ref})`,
     text: `Hi ${greetName(lead)},
@@ -1175,7 +1185,7 @@ WHAT HAPPENS NEXT
 • Once it's confirmed dry, everything lands in one email: the invoice, the full report written for the insurer, and the drying certificate.
 
 WHERE THE COST SITS
-${costLine}
+${costLine}${expectedLine}
 
 Any questions at all — call us on ${BUSINESS.phone}.
 
@@ -1243,6 +1253,11 @@ export function floodDayOneEmailHtml(lead: LeadRow, info: FloodDayOneInfo): stri
   ])}
 
   ${totalBox(info.runningTotal, costNote, info.invoiced ? "COST TO DATE" : "RUNNING TOTAL SO FAR")}
+
+  ${info.expected ? `<div style="border:1.5px solid ${BRAND.blue};border-radius:8px;background:${BRAND.light};padding:14px 16px;margin:0 0 18px">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue}">EXPECTED FINAL COST — ESTIMATE</div>
+    <div style="font-size:14px;line-height:1.6;color:${BRAND.charcoal};margin-top:6px">If it dries in the usual few days, expect the final figure to land around <strong>${money(info.expected.total)}</strong>. Runs longer? Each extra day of gear adds about <strong>${money(info.expected.perExtraDay)}</strong>, plus ${money(info.expected.visitFee)} per extra visit — the moisture readings decide, and you'll hear from us the day the gear comes off.</div>
+  </div>` : ""}
 
   <p style="font-size:13px;line-height:1.6;color:${BRAND.grey};margin:0 0 18px">Any questions at all — call us on ${esc(BUSINESS.phone)}.</p>
 

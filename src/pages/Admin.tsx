@@ -198,6 +198,46 @@ function MonthlyTracker() {
   );
 }
 
+// Gear-running nag on the Overview (1 Dec 2026, Benji: "build what u think
+// is best") — flood jobs with fans/dehumidifiers still on site and no visit
+// logged in 24 hours, so the daily moisture readings never slip. A job drops
+// off when the gear's collected or the job wraps up. Module-level with its
+// own subscription — the OwingBadge rule, so it never re-renders the Admin
+// parent.
+function FloodGearWatch({ onGo }: { onGo: (t: Tab) => void }) {
+  const q = trpc.admin.floodGearWatch.useQuery();
+  const jobs = q.data ?? [];
+  if (jobs.length === 0) return null;
+  return (
+    <div className="mb-6 border-[1.5px] border-[#B45309] bg-[#FFFBEB] p-5" role="alert">
+      <p className="font-bold text-[#92400E]">
+        🌊 {jobs.length === 1 ? "1 flood job has" : `${jobs.length} flood jobs have`} gear still running — readings due.
+      </p>
+      <ul className="mt-2 space-y-1 text-sm font-semibold text-[#92400E]">
+        {jobs.map((j) => (
+          <li key={j.id}>
+            • MCC-{String(j.id).padStart(4, "0")} · {j.name}
+            {j.where ? ` — ${j.where}` : ""} ·{" "}
+            {[
+              j.fans > 0 ? `${j.fans} fan${j.fans > 1 ? "s" : ""}` : "",
+              j.dehumidifiers > 0 ? `${j.dehumidifiers} dehumidifier${j.dehumidifiers > 1 ? "s" : ""}` : "",
+            ]
+              .filter(Boolean)
+              .join(" + ")}
+            {" · "}last visit{" "}
+            {j.lastVisitAt
+              ? new Date(`${j.lastVisitAt}T12:00:00`).toLocaleDateString("en-AU", { day: "numeric", month: "short" })
+              : "not logged yet"}
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="btn-pill-dark mt-3 !px-5 !py-2 text-sm" onClick={() => onGo("flood")}>
+        Open Flood reports
+      </button>
+    </div>
+  );
+}
+
 // Quote / Invoice picker above the admin wizard (16 Nov 2026, Ben): real-estate
 // work-order jobs are done first and invoiced after — "Invoice" mode prices the
 // job in the same wizard and emails the invoice straight out. Module-level on
@@ -1192,6 +1232,8 @@ export default function Admin() {
     const d = s.data;
     return (
       <div>
+        <FloodGearWatch onGo={onGo} />
+
         <div className="grid gap-px border-[1.5px] border-charcoal bg-charcoal sm:grid-cols-2 lg:grid-cols-4">
           {[
             { n: d.activeSubscribers, label: "Active subscribers", tab: "subscribers" as Tab },

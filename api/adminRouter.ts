@@ -4,7 +4,7 @@ import { adminProcedure, verifyAdminPassword, setAdminPassword } from "./adminAu
 import { publicQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { subscribers, leads, campaigns, discountCodes, availabilityBlocks } from "@db/schema";
-import { eq, ne, and, desc, count, gte, isNotNull, sql } from "drizzle-orm";
+import { eq, ne, and, desc, count, gte, isNotNull, isNull, sql } from "drizzle-orm";
 import { TIME_SLOTS, SLOT_START_MINUTES, HOME_BASE, driveMinutesFor, driveBetween, serviceSummary, serviceParts, serviceKinds, conditionLine, floodPrices, floodReportCharges, computeQuote, travelFeeForTown, estimateJobMinutes, slotsNeededFor, type QuoteInput, type ServiceKind } from "@contracts/rates";
 import { bookableDates, slotAllowedNow, canStart } from "@contracts/calendar";
 import { quoteInputSchema, calendarLoad } from "./publicRouter";
@@ -172,18 +172,41 @@ async function sendFloodDayOneCore(
   if (first.checks.underlayRemoved) dayOneChecks.push("Wet underlay lifted and removed");
   if (first.checks.antimicrobialApplied) dayOneChecks.push("Antimicrobial treatment applied");
 
+  // Expected-final-cost projection (1 Dec 2026, Benji: "build what u think
+  // is best"): the current figure plus the monitoring visits the planned
+  // gear days still imply (a readings trip about every second day, each at
+  // least the visit minimum), and the rough per-day cost if drying runs
+  // long. Invoiced jobs skip it — the frozen figure IS the expectation.
+  // The "?? FLOOD-rate" fallbacks cover reports saved before a rate existed.
+  const rates = report.rates ?? floodPrices(await loadBfybModel());
+  const visitFee = rates.visitMinimum ?? 150;
+  const gearFans = latest.fansRunning || report.fans;
+  const gearDehums = latest.dehumidifiersRunning || (report.dehumidifiers ?? 0);
+  const perExtraDay = gearFans * (rates.fanPerDay ?? 45) + gearDehums * (rates.dehumidifierPerDay ?? 95);
+  const plannedDays = Math.max(report.fanDays ?? 0, report.dehumidifierDays ?? 0);
+  const remainingVisits = Math.max(0, Math.max(1, Math.ceil(plannedDays / 2)) - visits.length);
+  const expected =
+    !invoiced && perExtraDay > 0
+      ? {
+          total: Math.round(total + remainingVisits * visitFee),
+          perExtraDay: Math.round(perExtraDay),
+          visitFee,
+        }
+      : null;
+
   const info = {
     attendedAt: first.visitedAt,
     areas: (report.affectedAreas ?? []).map((a) => a.name),
     waterCategory: protocol.waterCategory,
     workDone: first.workDone || "Initial inspection, moisture readings and drying setup.",
     dayOneChecks,
-    fans: latest.fansRunning || report.fans,
-    dehumidifiers: latest.dehumidifiersRunning || report.dehumidifiers,
+    fans: gearFans,
+    dehumidifiers: gearDehums,
     roomsOffLimits: first.checks.roomsOffLimits,
     noSleeping: first.checks.noSleeping,
     runningTotal: total,
     invoiced,
+    expected,
   };
   const smtp = await loadSmtpConfig();
   if (!isSmtpConfigured(smtp))
@@ -1384,6 +1407,68 @@ export const adminRouter = createRouter({
         throw new TRPCError({ code: "BAD_REQUEST", message: e instanceof Error ? e.message : "Couldn't remove that visit" });
       }
     }),
+
+  // ── Gear watch (1 Dec 2026, Benji: "build what u think is best") ─────
+  // Flood jobs with drying gear still on site that haven't had a visit
+  // logged in the last 24 hours — the amber "readings due" nag at the top
+  // of the admin Overview. A job drops off the list when it's finished,
+  // invoiced or flood-completed, or the latest visit says the gear's off
+  // (fans/dehums at 0, or the equipment-collected tick). Jobs with a saved
+  // report but no visit yet use the report's gear counts + save time.
+  floodGearWatch: adminProcedure.query(async () => {
+    const db = getDb();
+    const rows = await db
+      .select({ id: leads.id, name: leads.name, address: leads.address, suburb: leads.suburb, quoteJson: leads.quoteJson })
+      .from(leads)
+      .where(
+        and(
+          isNull(leads.finishedAt),
+          isNull(leads.invoiceSentAt),
+          sql`JSON_EXTRACT(${leads.quoteJson}, '$.floodReport') IS NOT NULL`,
+          sql`JSON_EXTRACT(${leads.quoteJson}, '$.floodCompletedAt') IS NULL`,
+        ),
+      )
+      .limit(100);
+    const out: {
+      id: number;
+      name: string;
+      where: string;
+      fans: number;
+      dehumidifiers: number;
+      lastVisitAt: string | null;
+      hoursAgo: number;
+    }[] = [];
+    const now = Date.now();
+    for (const row of rows) {
+      let report: FloodReportData | null = null;
+      try {
+        report = (JSON.parse(row.quoteJson) as { floodReport?: FloodReportData }).floodReport ?? null;
+      } catch {
+        continue;
+      }
+      if (!report) continue;
+      const visits = await getFloodVisits(row.id);
+      const latest = visits[visits.length - 1];
+      if (latest?.checks.equipmentCollected) continue; // gear's pulled out
+      const fans = latest ? latest.fansRunning : (report.fans ?? 0);
+      const dehums = latest ? latest.dehumidifiersRunning : (report.dehumidifiers ?? 0);
+      if (fans + dehums <= 0) continue; // latest visit says the gear's off
+      const lastAt = latest ? latest.createdAt || `${latest.visitedAt}T12:00:00` : report.savedAt;
+      const hoursAgo = Math.floor((now - new Date(lastAt).getTime()) / 3600000);
+      if (hoursAgo < 24) continue;
+      out.push({
+        id: row.id,
+        name: row.name,
+        where: row.address || row.suburb || "",
+        fans,
+        dehumidifiers: dehums,
+        lastVisitAt: latest ? latest.visitedAt : null,
+        hoursAgo,
+      });
+    }
+    // Stalest first — the job that's waited longest for readings leads.
+    return out.sort((a, b) => b.hoursAgo - a.hoursAgo);
+  }),
 
   // ── On-site flood protocol (29 Nov 2026, Benji) ──────────────────────
   // The tick-off checklist worked through on the phone at the job: water
