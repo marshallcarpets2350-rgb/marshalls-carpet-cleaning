@@ -1705,6 +1705,7 @@ function ReportForm({
     lead: LeadRowLike;
     flood: FloodRequestLike | null;
     report: (Omit<ReportFields, "propertyAddress"> & { savedAt: string; emailedAt?: string }) | null;
+    dayOneSentAt: string | null; // 1 Dec 2026 — day-1 "what to expect" email stamp
     prices: FloodPrices;
   };
   completed: boolean;
@@ -1786,6 +1787,14 @@ function ReportForm({
   // drying plan, certificate) are folded into ONE send — the "Job done"
   // button below emails invoice + report + certificate as a single PDF.
   const invoice = trpc.admin.sendInvoice.useMutation();
+  // 1 Dec 2026 (Benji): the day-1 "what to expect" update — customer + CCs
+  // get what we found / did / gear on site / what happens next / running
+  // total, built server-side from the SAVED report + visit 1.
+  const dayOne = trpc.admin.sendFloodDayOne.useMutation({
+    onSuccess: async () => {
+      await utils.admin.floodReportData.invalidate({ id: data.lead.id });
+    },
+  });
   const done = trpc.admin.floodJobDone.useMutation({
     onSuccess: async () => {
       await utils.admin.listLeads.invalidate();
@@ -2222,8 +2231,38 @@ function ReportForm({
                 to the customer and any CCs, and stamps the job invoiced.
                 Saving stays silent; nothing else goes out. */}
             <p className="mt-3 border-[1.5px] border-charcoal/25 bg-creamlight p-2.5 text-xs leading-relaxed text-charcoal/60">
-              Saving is silent — nothing goes to the customer or the real estate until the job's done. Then it's one email with everything in a single PDF.
+              Saving is silent — nothing goes to the customer or the real estate until you send it. After day one, the update below tells them what to expect; when the job's done it's one email with everything in a single PDF.
             </p>
+            {/* 1 Dec 2026 (Benji: "after the first day of a flood job the
+                real estate or customer or owner of the home should get a
+                quote or something on what to expect of the water
+                restoration") — one click once visit 1 is logged. */}
+            <button
+              type="button"
+              className="mt-3 w-full border-[1.5px] border-forest bg-background px-4 py-2.5 font-bold text-forest disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={!hasSaved || (visitsQ.data ?? []).length === 0 || !data.lead.email || dayOne.isPending}
+              title={!hasSaved ? "Save the report first" : (visitsQ.data ?? []).length === 0 ? "Log the first visit first — the update builds from it" : !data.lead.email ? "No customer email on this job" : "Emails the customer (and any CCs): what we found, what we did today, the gear on site, what happens next, and the running total"}
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    `Send the day 1 update for ${data.lead.name}? The customer (and any CCs) get what we found, what we did today, the gear on site, what happens next and the running total (${money(lockedTotal ?? total)}).`,
+                  )
+                )
+                  return;
+                dayOne.mutate({ id: data.lead.id });
+              }}
+            >
+              {dayOne.isPending ? "Sending…" : data.dayOneSentAt ? "Day 1 update — send again" : "Day 1 update — email what to expect"}
+            </button>
+            {data.dayOneSentAt && !dayOne.isSuccess && (
+              <p className="mt-1 text-xs font-semibold text-charcoal/60">
+                Sent {new Date(data.dayOneSentAt).toLocaleDateString("en-AU", { day: "numeric", month: "short" })} — send again only if something big changed.
+              </p>
+            )}
+            {dayOne.isSuccess && (
+              <p className="mt-2 text-xs font-semibold text-[#15803D]">Day 1 update sent to {dayOne.data.emailedTo}.</p>
+            )}
+            {dayOne.isError && <p className="mt-2 text-xs font-semibold text-destructive">{dayOne.error.message}</p>}
             <button
               type="button"
               className="btn-pill mt-3 w-full disabled:cursor-not-allowed disabled:opacity-40"

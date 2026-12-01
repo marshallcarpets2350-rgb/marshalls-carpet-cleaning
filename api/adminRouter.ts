@@ -31,6 +31,8 @@ import {
   rugPickedUpSms,
   floodReportEmail,
   floodPlanEmail,
+  floodDayOneEmail,
+  floodDayOneEmailHtml,
   dryingCertificateEmail,
   floodJobDoneEmail,
   floodJobDoneEmailHtml,
@@ -1065,7 +1067,7 @@ export const adminRouter = createRouter({
       const db = getDb();
       const [lead] = await db.select().from(leads).where(eq(leads.id, input.id)).limit(1);
       if (!lead) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
-      let parsed: { flood?: unknown; floodReport?: FloodReportData } = {};
+      let parsed: { flood?: unknown; floodReport?: FloodReportData; floodDayOneSentAt?: unknown } = {};
       try { parsed = JSON.parse(lead.quoteJson); } catch { /* fall through */ }
       let booking: { workOrderNumber?: string; workOrderDoc?: string; invoiceTo?: string; contactName?: string } = {};
       try { if (lead.bookingJson) booking = JSON.parse(lead.bookingJson); } catch { /* fall through */ }
@@ -1092,6 +1094,8 @@ export const adminRouter = createRouter({
         },
         flood: parsed.flood ?? null,
         report: parsed.floodReport ?? null,
+        // 1 Dec 2026 — the day-1 "what to expect" email stamp (button state).
+        dayOneSentAt: typeof parsed.floodDayOneSentAt === "string" ? parsed.floodDayOneSentAt : null,
         photoCount,
         prices,
       };
@@ -1542,6 +1546,81 @@ export const adminRouter = createRouter({
       await sendMail(smtp, to, em.subject, em.text, [
         { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
       ], brandedEmailHtml(em.text));
+      return { ok: true as const, emailedTo: to };
+    }),
+
+  /** The day-1 "what to expect" update (1 Dec 2026, Benji: "after the first
+   *  day of a flood job the real estate or customer or owner of the home
+   *  should get a quote or something on what to expect of the water
+   *  restoration"). One click after visit 1 is logged: what we found, what
+   *  we did today, gear on site, what happens next, and the running total
+   *  (frozen figure if the job's already invoiced). Goes to the customer +
+   *  report CCs; stamps quoteJson.floodDayOneSentAt so the button shows
+   *  sent. Nothing else changes — no invoice stamps, no total writes. */
+  sendFloodDayOne: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [lead] = await db.select().from(leads).where(eq(leads.id, input.id)).limit(1);
+      if (!lead) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
+      if (!lead.email) throw new TRPCError({ code: "BAD_REQUEST", message: "No email on this job — add one first" });
+      let parsed: Record<string, unknown> = {};
+      try { parsed = JSON.parse(lead.quoteJson); } catch { /* fall through */ }
+      const report = parsed.floodReport as FloodReportData | undefined;
+      if (!report) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Save the report first — the update builds from it" });
+      const visits = await getFloodVisits(lead.id);
+      if (visits.length === 0)
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Log the first visit first — the update builds from it" });
+      const smtp = await loadSmtpConfig();
+      if (!isSmtpConfigured(smtp))
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Gmail settings aren't saved yet" });
+
+      const first = visits[0];
+      const latest = visits[visits.length - 1];
+      const protocol = await getFloodProtocol(lead.id);
+      // Same money rule as the report send: invoiced jobs show the frozen
+      // figure, otherwise the live recompute (visits bill as they're logged).
+      const recomputed = floodReportCharges(report, report.rates, visits.map(floodVisitTravel));
+      const invoiced = lead.invoiceSentAt != null;
+      const stored = parsed.breakdown as { total?: number } | undefined;
+      const total = invoiced && typeof stored?.total === "number" ? stored.total : recomputed.total;
+
+      const dayOneChecks: string[] = [];
+      if (first.checks.extractedWater) dayOneChecks.push("Standing water extracted");
+      if (first.checks.underlayRemoved) dayOneChecks.push("Wet underlay lifted and removed");
+      if (first.checks.antimicrobialApplied) dayOneChecks.push("Antimicrobial treatment applied");
+
+      const em = floodDayOneEmail(lead as never, {
+        attendedAt: first.visitedAt,
+        areas: (report.affectedAreas ?? []).map((a) => a.name),
+        waterCategory: protocol.waterCategory,
+        workDone: first.workDone || "Initial inspection, moisture readings and drying setup.",
+        dayOneChecks,
+        fans: latest.fansRunning || report.fans,
+        dehumidifiers: latest.dehumidifiersRunning || report.dehumidifiers,
+        runningTotal: total,
+        invoiced,
+      });
+      const ccList = (report.ccEmails ?? "")
+        .split(",")
+        .map((e) => e.trim())
+        .filter((e) => e.includes("@") && e.toLowerCase() !== lead.email!.toLowerCase());
+      const to = [lead.email!, ...ccList].join(", ");
+      await sendMail(smtp, to, em.subject, em.text, [
+        { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
+      ], floodDayOneEmailHtml(lead as never, {
+        attendedAt: first.visitedAt,
+        areas: (report.affectedAreas ?? []).map((a) => a.name),
+        waterCategory: protocol.waterCategory,
+        workDone: first.workDone || "Initial inspection, moisture readings and drying setup.",
+        dayOneChecks,
+        fans: latest.fansRunning || report.fans,
+        dehumidifiers: latest.dehumidifiersRunning || report.dehumidifiers,
+        runningTotal: total,
+        invoiced,
+      }));
+      parsed.floodDayOneSentAt = new Date().toISOString();
+      await db.update(leads).set({ quoteJson: JSON.stringify(parsed) }).where(eq(leads.id, input.id));
       return { ok: true as const, emailedTo: to };
     }),
 

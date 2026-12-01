@@ -1095,6 +1095,142 @@ ${BUSINESS.phone} · ${BUSINESS.email}`,
   };
 }
 
+/** Day-1 update for a flood job (1 Dec 2026, Benji: "after the first day of
+ *  a flood job the real estate or customer or owner of the home should get
+ *  a quote or something on what to expect of the water restoration"). Sent
+ *  once visit 1 is logged: what we found, what we did today, the gear now
+ *  running, what happens next, and the running total. Built to the pro
+ *  standard the big restoration chains use — drying runs to the meter
+ *  readings, not the calendar, and the gear comes off the day the numbers
+ *  say dry. */
+export interface FloodDayOneInfo {
+  attendedAt: string; // day-1 visit date, yyyy-mm-dd
+  areas: string[]; // affected-areas register (names)
+  waterCategory: 1 | 2 | 3 | null;
+  workDone: string; // visit-1 summary
+  dayOneChecks: string[]; // plain-English day-1 actions (extraction, underlay…)
+  fans: number;
+  dehumidifiers: number;
+  runningTotal: number;
+  invoiced: boolean;
+}
+
+function waterCatLine(cat: 1 | 2 | 3 | null): string | null {
+  if (cat === 1) return "The water is classed Category 1 — clean water (supply pipe, rain). Affected materials dry in place.";
+  if (cat === 2) return "The water is classed Category 2 — grey water. Affected areas are getting antimicrobial treatment as part of the drying.";
+  if (cat === 3) return "The water is classed Category 3 — contaminated water. Some materials may need removing rather than drying — we'll confirm exactly what as we go.";
+  return null;
+}
+
+export function floodDayOneEmail(lead: LeadRow, info: FloodDayOneInfo): { subject: string; text: string } {
+  const ref = bookingReference(lead);
+  const where = lead.address || "the property";
+  const jobDate = new Date(`${info.attendedAt}T12:00:00`).toLocaleDateString("en-AU", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const catLine = waterCatLine(info.waterCategory);
+  const gear: string[] = [];
+  if (info.fans > 0) gear.push(`${info.fans} drying fan${info.fans > 1 ? "s" : ""}`);
+  if (info.dehumidifiers > 0) gear.push(`${info.dehumidifiers} dehumidifier${info.dehumidifiers > 1 ? "s" : ""}`);
+  const gearLine = gear.length > 0 ? gear.join(" and ") : "the drying gear";
+  const checksBlock = info.dayOneChecks.length > 0 ? `\n${info.dayOneChecks.map((c) => `• ${c}`).join("\n")}` : "";
+  const areasBlock = info.areas.length > 0 ? `• Areas affected: ${info.areas.join(", ")}\n` : "";
+  const costLine = info.invoiced
+    ? `Cost to date: ${money(info.runningTotal)} as invoiced.`
+    : `Running total so far: ${money(info.runningTotal)} — it only moves with drying time (return visits and gear days). Nothing is final until the gear comes off, and you'll see the full itemised breakdown with the invoice.`;
+  return {
+    subject: `Day 1 update — ${where} water damage restoration (${ref})`,
+    text: `Hi ${greetName(lead)},
+
+Day one at ${where} is done — here's where things stand and exactly what happens from here.
+
+WHAT WE FOUND
+${areasBlock}${catLine ? `• ${catLine}\n` : ""}
+WHAT WE DID TODAY — ${jobDate}
+${info.workDone}${checksBlock}
+
+DRYING GEAR NOW ON SITE
+• ${gearLine} — running around the clock.
+• It's loud, and that's normal. Please leave it running — switching it off adds days and can let smells and mould get started.
+• Keep windows and doors shut so the gear can do its job, and keep the wet rooms off-limits for kids and pets.
+
+WHAT HAPPENS NEXT
+• We come back to take moisture readings while it dries — we'll confirm each visit with you.
+• Drying runs to the readings, not the calendar. Most homes take a few days; the gear comes off the day the numbers say it's dry — not a day longer.
+• Once it's confirmed dry, everything lands in one email: the invoice, the full report written for the insurer, and the drying certificate.
+
+WHERE THE COST SITS
+${costLine}
+
+Any questions at all — call us on ${BUSINESS.phone}.
+
+— ${BUSINESS.name}
+${BUSINESS.phone} · ${BUSINESS.email}`,
+  };
+}
+
+/** Rich HTML twin of the day-1 update — boxed standard like the invoice
+ *  email: found/did/gear boxes, a running-total panel clearly labelled so
+ *  nobody mistakes it for the final bill, and the what-happens-next list. */
+export function floodDayOneEmailHtml(lead: LeadRow, info: FloodDayOneInfo): string {
+  const ref = bookingReference(lead);
+  const where = lead.address || "the property";
+  const jobDate = new Date(`${info.attendedAt}T12:00:00`).toLocaleDateString("en-AU", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const catLine = waterCatLine(info.waterCategory);
+  const gear: string[] = [];
+  if (info.fans > 0) gear.push(`${info.fans} drying fan${info.fans > 1 ? "s" : ""}`);
+  if (info.dehumidifiers > 0) gear.push(`${info.dehumidifiers} dehumidifier${info.dehumidifiers > 1 ? "s" : ""}`);
+  const gearLine = gear.length > 0 ? gear.join(" and ") : "the drying gear";
+  const foundRows =
+    (info.areas.length > 0 ? detailRow("AREAS AFFECTED", `<strong>${esc(info.areas.join(", "))}</strong>`) : "") +
+    (catLine ? detailRow("WATER CLASS", esc(catLine)) : "");
+  const costNote = info.invoiced
+    ? "as invoiced"
+    : "moves only with drying time — full itemised breakdown comes with the invoice";
+  return emailFrame(`
+  ${mailHeading("DAY 1 UPDATE — WATER DAMAGE RESTORATION", `Reference <strong>${esc(ref)}</strong> &nbsp;·&nbsp; ${esc(where)}`)}
+
+  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
+  Day one at ${esc(where)} is done — here's where things stand and exactly what happens from here.</p>
+
+  ${foundRows ? `<div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin:0 0 6px">WHAT WE FOUND</div>${detailsBox(foundRows)}` : ""}
+
+  <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin:0 0 6px">WHAT WE DID TODAY — ${esc(jobDate.toUpperCase())}</div>
+  ${detailsBox(
+    detailRow("ON THE DAY", esc(info.workDone)) +
+      (info.dayOneChecks.length > 0
+        ? detailRow("KEY WORK", bulletList(info.dayOneChecks.map((c) => esc(c))))
+        : ""),
+  )}
+
+  <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin:0 0 6px">DRYING GEAR NOW ON SITE</div>
+  ${detailsBox(
+    detailRow("RUNNING 24/7", `<strong>${esc(gearLine)}</strong>`) +
+      detailRow("PLEASE", "Leave it running — switching it off adds days. Loud is normal. Windows and doors stay shut; wet rooms off-limits for kids and pets."),
+  )}
+
+  <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin:0 0 6px">WHAT HAPPENS NEXT</div>
+  ${bulletList([
+    "We come back to take moisture readings while it dries — we'll confirm each visit with you.",
+    "Drying runs to the readings, not the calendar. Most homes take a few days; the gear comes off the day the numbers say it's dry — not a day longer.",
+    "Once it's confirmed dry, everything lands in one email: the invoice, the full report written for the insurer, and the drying certificate.",
+  ])}
+
+  ${totalBox(info.runningTotal, costNote, info.invoiced ? "COST TO DATE" : "RUNNING TOTAL SO FAR")}
+
+  <p style="font-size:13px;line-height:1.6;color:${BRAND.grey};margin:0 0 18px">Any questions at all — call us on ${esc(BUSINESS.phone)}.</p>
+
+  ${signOff("Thanks for your patience while the gear runs")}`);
+}
+
 /** The tenant/agent "drying plan" message (29 Nov 2026 late gap audit) —
  *  sent once the gear's on site so everyone knows the rules: gear stays
  *  ON, wet rooms are off-limits, we're coming back. CAT 2/3 adds the
