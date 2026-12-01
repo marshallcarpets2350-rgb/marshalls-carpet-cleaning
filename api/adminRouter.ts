@@ -49,7 +49,7 @@ import {
   removeWorkOrderDoc as removeWorkOrderDocDb,
 } from "./workOrders";
 import { addFloodPhoto, getFloodPhotos, removeFloodPhoto } from "./floodPhotos";
-import { addFloodVisit, floodVisitTravel, getFloodVisits, removeFloodVisit, updateFloodVisit } from "./floodVisits";
+import { addFloodVisit, floodVisitTravel, getFloodVisits, removeFloodVisit, updateFloodVisit, type FloodVisit } from "./floodVisits";
 import { getFloodProtocol, saveFloodProtocol } from "./floodProtocol";
 import { floodReportPdfBuffer, type FloodReportData } from "./floodReportPdf";
 import { dryingCertificatePdfBuffer } from "./dryingCertificatePdf";
@@ -143,6 +143,88 @@ async function repriceFloodFromVisits(leadId: number): Promise<number | null> {
   parsed.breakdown = { lines, travelFee: 0, total };
   await db.update(leads).set({ quoteJson: JSON.stringify(parsed), total }).where(eq(leads.id, leadId));
   return total;
+}
+
+/** Build + send + stamp the day-1 "what to expect" update (1 Dec 2026,
+ *  Benji). Shared by the sidebar button (sendFloodDayOne) and the auto-send
+ *  trigger (maybeAutoFloodDayOne) — callers do their own guards first.
+ *  Returns the "to" list. Invoiced jobs show the frozen figure. */
+async function sendFloodDayOneCore(
+  lead: typeof leads.$inferSelect,
+  report: FloodReportData,
+  visits: FloodVisit[],
+): Promise<string> {
+  const db = getDb();
+  let parsed: Record<string, unknown> = {};
+  try { parsed = JSON.parse(lead.quoteJson); } catch { /* fall through */ }
+  const first = visits[0];
+  const latest = visits[visits.length - 1];
+  const protocol = await getFloodProtocol(lead.id);
+  // Same money rule as the report send: invoiced jobs show the frozen
+  // figure, otherwise the live recompute (visits bill as they're logged).
+  const recomputed = floodReportCharges(report, report.rates, visits.map(floodVisitTravel));
+  const invoiced = lead.invoiceSentAt != null;
+  const stored = parsed.breakdown as { total?: number } | undefined;
+  const total = invoiced && typeof stored?.total === "number" ? stored.total : recomputed.total;
+
+  const dayOneChecks: string[] = [];
+  if (first.checks.extractedWater) dayOneChecks.push("Standing water extracted");
+  if (first.checks.underlayRemoved) dayOneChecks.push("Wet underlay lifted and removed");
+  if (first.checks.antimicrobialApplied) dayOneChecks.push("Antimicrobial treatment applied");
+
+  const info = {
+    attendedAt: first.visitedAt,
+    areas: (report.affectedAreas ?? []).map((a) => a.name),
+    waterCategory: protocol.waterCategory,
+    workDone: first.workDone || "Initial inspection, moisture readings and drying setup.",
+    dayOneChecks,
+    fans: latest.fansRunning || report.fans,
+    dehumidifiers: latest.dehumidifiersRunning || report.dehumidifiers,
+    runningTotal: total,
+    invoiced,
+  };
+  const smtp = await loadSmtpConfig();
+  if (!isSmtpConfigured(smtp))
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Gmail settings aren't saved yet" });
+  const em = floodDayOneEmail(lead as never, info);
+  const ccList = (report.ccEmails ?? "")
+    .split(",")
+    .map((e) => e.trim())
+    .filter((e) => e.includes("@") && e.toLowerCase() !== lead.email!.toLowerCase());
+  const to = [lead.email!, ...ccList].join(", ");
+  await sendMail(smtp, to, em.subject, em.text, [
+    { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
+  ], floodDayOneEmailHtml(lead as never, info));
+  parsed.floodDayOneSentAt = new Date().toISOString();
+  await db.update(leads).set({ quoteJson: JSON.stringify(parsed) }).where(eq(leads.id, lead.id));
+  return to;
+}
+
+/** Auto-send the day-1 update the moment the day-one inputs are complete
+ *  (1 Dec 2026, Benji: "auto sends when completed day 1 inputs") — i.e. the
+ *  FIRST visit logged with the report already saved, or the report saved
+ *  with one visit already logged. Silent no-op when anything's missing,
+ *  already sent, or we're past the first-visit window (later visits never
+ *  auto-send — the sidebar banner nags instead). Failures never break the
+ *  visit/report save that triggered it. */
+async function maybeAutoFloodDayOne(leadId: number): Promise<void> {
+  try {
+    const db = getDb();
+    const [lead] = await db.select().from(leads).where(eq(leads.id, leadId)).limit(1);
+    if (!lead || !lead.email) return;
+    let parsed: Record<string, unknown> = {};
+    try { parsed = JSON.parse(lead.quoteJson); } catch { return; }
+    if (parsed.floodDayOneSentAt) return;
+    const report = parsed.floodReport as FloodReportData | undefined;
+    if (!report) return;
+    const visits = await getFloodVisits(leadId);
+    if (visits.length !== 1) return; // first-visit window only
+    const smtp = await loadSmtpConfig();
+    if (!isSmtpConfigured(smtp)) return;
+    await sendFloodDayOneCore(lead, report, visits);
+  } catch {
+    /* a failed auto-send must never break the save that triggered it */
+  }
 }
 
 // Saved real estates (Invoice tab). Seeds are names only — public info; Ben
@@ -1207,6 +1289,10 @@ export const adminRouter = createRouter({
         // away (1 Dec 2026, Benji) — null when no saved report yet or the
         // invoice's already out (frozen).
         const newTotal = await repriceFloodFromVisits(input.id);
+        // First visit just logged with the report already saved? The day-1
+        // "what to expect" update fires itself (1 Dec 2026, Benji) — silent
+        // no-op unless the window's right.
+        await maybeAutoFloodDayOne(input.id);
         return { ok: true as const, count: visits.length, total: newTotal };
       } catch (e) {
         throw new TRPCError({ code: "BAD_REQUEST", message: e instanceof Error ? e.message : "Couldn't save that visit" });
@@ -1454,6 +1540,10 @@ export const adminRouter = createRouter({
       await db.update(leads)
         .set({ quoteJson: JSON.stringify(parsed), ...(!invoiced || reprice ? { total } : {}), ...(newAddress && newAddress !== lead.address ? { address: newAddress } : {}) })
         .where(eq(leads.id, input.id));
+      // Report saved with one visit already logged (visit logged on-site
+      // first, report written after)? The day-1 update fires itself
+      // (1 Dec 2026, Benji) — silent no-op outside the first-visit window.
+      await maybeAutoFloodDayOne(input.id);
       return { ok: true as const, total, lockedTotal: invoiced && !reprice ? lead.total : null };
     }),
 
@@ -1571,56 +1661,7 @@ export const adminRouter = createRouter({
       const visits = await getFloodVisits(lead.id);
       if (visits.length === 0)
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Log the first visit first — the update builds from it" });
-      const smtp = await loadSmtpConfig();
-      if (!isSmtpConfigured(smtp))
-        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Gmail settings aren't saved yet" });
-
-      const first = visits[0];
-      const latest = visits[visits.length - 1];
-      const protocol = await getFloodProtocol(lead.id);
-      // Same money rule as the report send: invoiced jobs show the frozen
-      // figure, otherwise the live recompute (visits bill as they're logged).
-      const recomputed = floodReportCharges(report, report.rates, visits.map(floodVisitTravel));
-      const invoiced = lead.invoiceSentAt != null;
-      const stored = parsed.breakdown as { total?: number } | undefined;
-      const total = invoiced && typeof stored?.total === "number" ? stored.total : recomputed.total;
-
-      const dayOneChecks: string[] = [];
-      if (first.checks.extractedWater) dayOneChecks.push("Standing water extracted");
-      if (first.checks.underlayRemoved) dayOneChecks.push("Wet underlay lifted and removed");
-      if (first.checks.antimicrobialApplied) dayOneChecks.push("Antimicrobial treatment applied");
-
-      const em = floodDayOneEmail(lead as never, {
-        attendedAt: first.visitedAt,
-        areas: (report.affectedAreas ?? []).map((a) => a.name),
-        waterCategory: protocol.waterCategory,
-        workDone: first.workDone || "Initial inspection, moisture readings and drying setup.",
-        dayOneChecks,
-        fans: latest.fansRunning || report.fans,
-        dehumidifiers: latest.dehumidifiersRunning || report.dehumidifiers,
-        runningTotal: total,
-        invoiced,
-      });
-      const ccList = (report.ccEmails ?? "")
-        .split(",")
-        .map((e) => e.trim())
-        .filter((e) => e.includes("@") && e.toLowerCase() !== lead.email!.toLowerCase());
-      const to = [lead.email!, ...ccList].join(", ");
-      await sendMail(smtp, to, em.subject, em.text, [
-        { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
-      ], floodDayOneEmailHtml(lead as never, {
-        attendedAt: first.visitedAt,
-        areas: (report.affectedAreas ?? []).map((a) => a.name),
-        waterCategory: protocol.waterCategory,
-        workDone: first.workDone || "Initial inspection, moisture readings and drying setup.",
-        dayOneChecks,
-        fans: latest.fansRunning || report.fans,
-        dehumidifiers: latest.dehumidifiersRunning || report.dehumidifiers,
-        runningTotal: total,
-        invoiced,
-      }));
-      parsed.floodDayOneSentAt = new Date().toISOString();
-      await db.update(leads).set({ quoteJson: JSON.stringify(parsed) }).where(eq(leads.id, input.id));
+      const to = await sendFloodDayOneCore(lead, report, visits);
       return { ok: true as const, emailedTo: to };
     }),
 

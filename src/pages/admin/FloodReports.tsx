@@ -2231,8 +2231,15 @@ function ReportForm({
                 to the customer and any CCs, and stamps the job invoiced.
                 Saving stays silent; nothing else goes out. */}
             <p className="mt-3 border-[1.5px] border-charcoal/25 bg-creamlight p-2.5 text-xs leading-relaxed text-charcoal/60">
-              Saving is silent — nothing goes to the customer or the real estate until you send it. After day one, the update below tells them what to expect; when the job's done it's one email with everything in a single PDF.
+              Saving is silent — but the day 1 update fires itself the moment the first visit is logged with the report saved (or the other way round). If it couldn't go, the amber note below pushes you. Job done still = one email with everything in a single PDF.
             </p>
+            {/* 1 Dec 2026 (Benji: "pushes you to get day one update sent
+                out") — amber nag whenever the update's due but unsent. */}
+            {hasSaved && (visitsQ.data ?? []).length > 0 && !data.dayOneSentAt && data.lead.email && (
+              <p className="mt-3 border-[1.5px] border-[#B45309] bg-[#FFFBEB] p-2.5 text-xs font-semibold leading-relaxed text-[#B45309]">
+                Day 1 update hasn't gone out yet — the customer (and agent) are waiting on what to expect. Send it below.
+              </p>
+            )}
             {/* 1 Dec 2026 (Benji: "after the first day of a flood job the
                 real estate or customer or owner of the home should get a
                 quote or something on what to expect of the water
