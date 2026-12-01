@@ -180,6 +180,8 @@ async function sendFloodDayOneCore(
     dayOneChecks,
     fans: latest.fansRunning || report.fans,
     dehumidifiers: latest.dehumidifiersRunning || report.dehumidifiers,
+    roomsOffLimits: first.checks.roomsOffLimits,
+    noSleeping: first.checks.noSleeping,
     runningTotal: total,
     invoiced,
   };
@@ -1250,6 +1252,8 @@ export const adminRouter = createRouter({
           dehumidifierEmptied: z.boolean(),
           extractedWater: z.boolean(),
           equipmentCollected: z.boolean(),
+          roomsOffLimits: z.boolean(),
+          noSleeping: z.boolean(),
         }),
         readings: z
           .array(z.object({ location: z.string().trim().min(1).max(120), percent: z.number().min(0).max(100) }))
@@ -1325,6 +1329,8 @@ export const adminRouter = createRouter({
           dehumidifierEmptied: z.boolean(),
           extractedWater: z.boolean(),
           equipmentCollected: z.boolean(),
+          roomsOffLimits: z.boolean(),
+          noSleeping: z.boolean(),
         }),
         readings: z
           .array(z.object({ location: z.string().trim().min(1).max(120), percent: z.number().min(0).max(100) }))

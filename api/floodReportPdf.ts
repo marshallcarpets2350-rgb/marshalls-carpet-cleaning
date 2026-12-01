@@ -259,6 +259,10 @@ export async function floodReportPdfBuffer(
         ["dehumidifierEmptied", "dehumidifier emptied"],
         ["extractedWater", "water re-extracted (suction)"],
         ["equipmentCollected", "equipment collected"],
+        // 1 Dec 2026 (Benji): occupant safety instructions — printed as
+        // proof the occupant was told on the day.
+        ["roomsOffLimits", "wet rooms off-limits — occupant told"],
+        ["noSleeping", "no sleeping in affected rooms — occupant told"],
       ];
       visits.forEach((v, i) => {
         // Each visit is one bordered CARD (30 Nov 2026, Benji: "make it look

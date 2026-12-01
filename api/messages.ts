@@ -1111,6 +1111,11 @@ export interface FloodDayOneInfo {
   dayOneChecks: string[]; // plain-English day-1 actions (extraction, underlay…)
   fans: number;
   dehumidifiers: number;
+  // 1 Dec 2026 (Benji: "rooms off limits tick box") — the email only tells
+  // them rooms are off-limits / no-sleeping when day one actually said so.
+  // CAT 2/3 water still forces the no-sleep line regardless of the tick.
+  roomsOffLimits: boolean;
+  noSleeping: boolean;
   runningTotal: number;
   invoiced: boolean;
 }
@@ -1138,6 +1143,13 @@ export function floodDayOneEmail(lead: LeadRow, info: FloodDayOneInfo): { subjec
   const gearLine = gear.length > 0 ? gear.join(" and ") : "the drying gear";
   const checksBlock = info.dayOneChecks.length > 0 ? `\n${info.dayOneChecks.map((c) => `• ${c}`).join("\n")}` : "";
   const areasBlock = info.areas.length > 0 ? `• Areas affected: ${info.areas.join(", ")}\n` : "";
+  const offLimitsLine = info.roomsOffLimits
+    ? "\n• The wet rooms are off-limits until they're dry — keep kids and pets out."
+    : "";
+  const noSleepLine =
+    info.noSleeping || (info.waterCategory ?? 1) >= 2
+      ? "\n• Nobody sleeps in the affected rooms until we confirm they're dry and sanitised — especially children, older family and anyone with asthma."
+      : "";
   const costLine = info.invoiced
     ? `Cost to date: ${money(info.runningTotal)} as invoiced.`
     : `Running total so far: ${money(info.runningTotal)} — it only moves with drying time (return visits and gear days). Nothing is final until the gear comes off, and you'll see the full itemised breakdown with the invoice.`;
@@ -1155,7 +1167,7 @@ ${info.workDone}${checksBlock}
 DRYING GEAR NOW ON SITE
 • ${gearLine} — running around the clock.
 • It's loud, and that's normal. Please leave it running — switching it off adds days and can let smells and mould get started.
-• Keep windows and doors shut so the gear can do its job, and keep the wet rooms off-limits for kids and pets.
+• Keep windows and doors shut so the gear can do its job.${offLimitsLine}${noSleepLine}
 
 WHAT HAPPENS NEXT
 • We come back to take moisture readings while it dries — we'll confirm each visit with you.
@@ -1189,6 +1201,12 @@ export function floodDayOneEmailHtml(lead: LeadRow, info: FloodDayOneInfo): stri
   if (info.fans > 0) gear.push(`${info.fans} drying fan${info.fans > 1 ? "s" : ""}`);
   if (info.dehumidifiers > 0) gear.push(`${info.dehumidifiers} dehumidifier${info.dehumidifiers > 1 ? "s" : ""}`);
   const gearLine = gear.length > 0 ? gear.join(" and ") : "the drying gear";
+  const pleaseBits = [
+    "Leave it running — switching it off adds days. Loud is normal. Windows and doors stay shut.",
+  ];
+  if (info.roomsOffLimits) pleaseBits.push("The wet rooms are off-limits until they're dry — keep kids and pets out.");
+  if (info.noSleeping || (info.waterCategory ?? 1) >= 2)
+    pleaseBits.push("Nobody sleeps in the affected rooms until we confirm they're dry and sanitised — especially children, older family and anyone with asthma.");
   const foundRows =
     (info.areas.length > 0 ? detailRow("AREAS AFFECTED", `<strong>${esc(info.areas.join(", "))}</strong>`) : "") +
     (catLine ? detailRow("WATER CLASS", esc(catLine)) : "");
@@ -1214,7 +1232,7 @@ export function floodDayOneEmailHtml(lead: LeadRow, info: FloodDayOneInfo): stri
   <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin:0 0 6px">DRYING GEAR NOW ON SITE</div>
   ${detailsBox(
     detailRow("RUNNING 24/7", `<strong>${esc(gearLine)}</strong>`) +
-      detailRow("PLEASE", "Leave it running — switching it off adds days. Loud is normal. Windows and doors stay shut; wet rooms off-limits for kids and pets."),
+      detailRow("PLEASE", esc(pleaseBits.join(" "))),
   )}
 
   <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin:0 0 6px">WHAT HAPPENS NEXT</div>

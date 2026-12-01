@@ -931,6 +931,8 @@ interface FloodVisitLike {
     dehumidifierEmptied: boolean;
     extractedWater: boolean;
     equipmentCollected: boolean;
+    roomsOffLimits: boolean; // 1 Dec 2026 (Benji): wet rooms off-limits — kids & pets out
+    noSleeping: boolean; // 1 Dec 2026 (Benji): nobody sleeps in the affected rooms
   };
   readings: VisitReading[];
   notes: string;
@@ -948,6 +950,11 @@ const CHECK_ITEMS: { key: keyof FloodVisitLike["checks"]; label: string }[] = [
   { key: "dehumidifierEmptied", label: "Dehumidifier emptied / drain checked" },
   { key: "extractedWater", label: `Suction machine — sucked up water again (+$${FLOOD_RATES.reextractPerVisit} re-extraction)` },
   { key: "equipmentCollected", label: "Equipment collected — final visit" },
+  // 1 Dec 2026 (Benji: "rooms off limits tick box … if room can't be slept
+  // in or not") — ticked = the occupant was told on the day; the day-1
+  // update email only says it when ticked.
+  { key: "roomsOffLimits", label: "Wet rooms off-limits — kids & pets out (told the occupant)" },
+  { key: "noSleeping", label: "Nobody sleeps in the affected rooms (told the occupant)" },
 ];
 
 const visitDay = (iso: string) =>
@@ -1289,6 +1296,8 @@ function NewVisitModal({ id, visitNumber, areas, address, existing, onClose }: {
           dehumidifierEmptied: false,
           extractedWater: false,
           equipmentCollected: false,
+          roomsOffLimits: false,
+          noSleeping: false,
         },
   );
 

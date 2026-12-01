@@ -35,6 +35,12 @@ export interface FloodVisitChecks {
   dehumidifierEmptied: boolean;
   extractedWater: boolean; // suction machine ran again this visit (29 Nov 2026, Benji)
   equipmentCollected: boolean; // final visit — gear pulled out
+  // Occupant safety instructions given on the day (1 Dec 2026, Benji: "rooms
+  // off limits tick box … if room can't be slept in or not") — they print in
+  // the drying log as proof the occupant was told, and the day-1 update email
+  // only says it when it's ticked.
+  roomsOffLimits: boolean;
+  noSleeping: boolean;
 }
 
 export interface FloodVisit {
@@ -114,6 +120,8 @@ function cleanVisit(v: unknown): FloodVisit | null {
       dehumidifierEmptied: Boolean(checks.dehumidifierEmptied),
       extractedWater: Boolean(checks.extractedWater),
       equipmentCollected: Boolean(checks.equipmentCollected),
+      roomsOffLimits: Boolean(checks.roomsOffLimits),
+      noSleeping: Boolean(checks.noSleeping),
     },
     readings: (Array.isArray(o.readings) ? o.readings : [])
       .filter((r): r is FloodVisitReading => Boolean(r) && typeof r.location === "string")
