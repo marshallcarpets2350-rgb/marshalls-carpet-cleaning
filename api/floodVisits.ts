@@ -177,6 +177,32 @@ export async function addFloodVisit(leadId: number, visit: Omit<FloodVisit, "id"
   return list;
 }
 
+/** Replace a visit in place (1 Dec 2026, Benji: "we need an edit button for
+ *  the visits for floods"). Same id + createdAt kept so the drying log's
+ *  audit trail stays honest — only the day's content changes. Photos pass
+ *  through the same validation as a new visit; readings/checks go through
+ *  cleanVisit like everything else. */
+export async function updateFloodVisit(
+  leadId: number,
+  visitId: string,
+  visit: Omit<FloodVisit, "id" | "createdAt">,
+): Promise<FloodVisit[]> {
+  for (const p of visit.photos) decodePhotoDataUrl(p.dataUrl);
+  if (visit.photos.length > FLOOD_VISIT_PHOTO_CAP) {
+    throw new Error(`${FLOOD_VISIT_PHOTO_CAP} photos per visit is plenty — pick the best ones.`);
+  }
+  const list = await getFloodVisits(leadId);
+  const idx = list.findIndex((v) => v.id === visitId);
+  if (idx === -1) throw new Error("That visit is already gone — refresh and try again.");
+  const clean = cleanVisit({ ...visit, id: list[idx].id, createdAt: list[idx].createdAt });
+  if (!clean) throw new Error("That visit didn't come through right — try again.");
+  list[idx] = clean;
+  // A date edit can move the visit in the drying curve — re-sort like add.
+  list.sort((a, b) => a.visitedAt.localeCompare(b.visitedAt) || a.createdAt.localeCompare(b.createdAt));
+  await setSetting(keyFor(leadId), JSON.stringify(list));
+  return list;
+}
+
 export async function removeFloodVisit(leadId: number, visitId: string): Promise<FloodVisit[]> {
   const list = await getFloodVisits(leadId);
   const next = list.filter((v) => v.id !== visitId);

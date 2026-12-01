@@ -964,6 +964,9 @@ const VISIT_COLORS = ["#1A6FD1", "#F97316", "#16A34A", "#E91E63"];
 function FloodVisits({ id, areas, address }: { id: number; areas: { name: string }[]; address: string }) {
   const visits = trpc.admin.floodVisits.useQuery({ id });
   const [showNew, setShowNew] = useState(false);
+  // 1 Dec 2026 (Benji: "edit button for the visits") — which visit is open
+  // in the same popup for fixing, or none.
+  const [editing, setEditing] = useState<{ visit: FloodVisitLike; index: number } | null>(null);
   const list = (visits.data ?? []) as FloodVisitLike[];
   const collected = list.some((v) => v.checks.equipmentCollected);
 
@@ -990,17 +993,27 @@ function FloodVisits({ id, areas, address }: { id: number; areas: { name: string
       {list.length > 0 && (
         <div className="mt-3 space-y-2">
           {list.map((v, i) => (
-            <VisitCard key={v.id} leadId={id} visit={v} index={i} />
+            <VisitCard key={v.id} leadId={id} visit={v} index={i} onEdit={() => setEditing({ visit: v, index: i })} />
           ))}
         </div>
       )}
       {showNew && <NewVisitModal id={id} visitNumber={list.length + 1} areas={areas} address={address} onClose={() => setShowNew(false)} />}
+      {editing && (
+        <NewVisitModal
+          id={id}
+          visitNumber={editing.index + 1}
+          areas={areas}
+          address={address}
+          existing={editing.visit}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </div>
   );
 }
 
 /** One visit — collapsed to a summary line, tap for the full detail. */
-function VisitCard({ leadId, visit: v, index }: { leadId: number; visit: FloodVisitLike; index: number }) {
+function VisitCard({ leadId, visit: v, index, onEdit }: { leadId: number; visit: FloodVisitLike; index: number; onEdit: () => void }) {
   const utils = trpc.useUtils();
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState("");
@@ -1099,14 +1112,23 @@ function VisitCard({ leadId, visit: v, index }: { leadId: number; visit: FloodVi
             </div>
           )}
           {err && <p className="text-xs font-semibold text-destructive">{err}</p>}
-          <button
-            type="button"
-            className="text-xs font-semibold text-destructive underline disabled:opacity-40"
-            disabled={remove.isPending}
-            onClick={() => { if (window.confirm(`Delete visit ${index + 1} (${visitDay(v.visitedAt)})?`)) remove.mutate({ id: leadId, visitId: v.id }); }}
-          >
-            {remove.isPending ? "Deleting…" : "Delete this visit"}
-          </button>
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              className="text-xs font-semibold text-forest underline"
+              onClick={onEdit}
+            >
+              Edit this visit
+            </button>
+            <button
+              type="button"
+              className="text-xs font-semibold text-destructive underline disabled:opacity-40"
+              disabled={remove.isPending}
+              onClick={() => { if (window.confirm(`Delete visit ${index + 1} (${visitDay(v.visitedAt)})?`)) remove.mutate({ id: leadId, visitId: v.id }); }}
+            >
+              {remove.isPending ? "Deleting…" : "Delete this visit"}
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -1236,35 +1258,44 @@ function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void
 }
 
 /** The "+ New visit" popup (28 Nov 2026, Benji: "hidden till u need it") —
- *  the full day's checks in one form. Saves as a dated visit on the job. */
-function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: number; visitNumber: number; areas: { name: string }[]; address: string; onClose: () => void }) {
+ *  the full day's checks in one form. Saves as a dated visit on the job.
+ *  1 Dec 2026 (Benji: "we need an edit button for the visits for floods"):
+ *  pass `existing` and the same form edits that visit in place — everything
+ *  pre-fills, the signature and photos carry over unless replaced, and the
+ *  save calls updateFloodVisit (which re-prices the job like add/delete). */
+function NewVisitModal({ id, visitNumber, areas, address, existing, onClose }: { id: number; visitNumber: number; areas: { name: string }[]; address: string; existing?: FloodVisitLike; onClose: () => void }) {
   const utils = trpc.useUtils();
-  const [visitedAt, setVisitedAt] = useState(todayIso());
-  const [workDone, setWorkDone] = useState("");
-  const [minutesOnSite, setMinutesOnSite] = useState(0);
+  const [visitedAt, setVisitedAt] = useState(existing?.visitedAt ?? todayIso());
+  const [workDone, setWorkDone] = useState(existing?.workDone ?? "");
+  const [minutesOnSite, setMinutesOnSite] = useState(existing?.minutesOnSite ?? 0);
   // Travel for THIS trip out (29 Nov 2026, Benji: "each visit is more travel
   // fees") — auto-worked from the flood address, editable, bills itself.
-  const [travelKm, setTravelKm] = useState(0);
-  const [travelMinutes, setTravelMinutes] = useState(0);
-  const [techs, setTechs] = useState(1);
+  const [travelKm, setTravelKm] = useState(existing?.travelKm ?? 0);
+  const [travelMinutes, setTravelMinutes] = useState(existing?.travelMinutes ?? 0);
+  const [techs, setTechs] = useState(existing?.technicians ?? 1);
   const [travelAuto, setTravelAuto] = useState<"idle" | "loading" | "ok" | "failed">("idle");
-  const [tempC, setTempC] = useState("");
-  const [rhPercent, setRhPercent] = useState("");
-  const [fansRunning, setFansRunning] = useState(0);
-  const [dehumidifiersRunning, setDehumidifiersRunning] = useState(0);
-  const [checks, setChecks] = useState<FloodVisitLike["checks"]>({
-    underlayRemoved: false,
-    antimicrobialApplied: false,
-    windowsClosed: false,
-    fansRepositioned: false,
-    dehumidifierEmptied: false,
-    extractedWater: false,
-    equipmentCollected: false,
-  });
+  const [tempC, setTempC] = useState(existing?.tempC != null ? String(existing.tempC) : "");
+  const [rhPercent, setRhPercent] = useState(existing?.rhPercent != null ? String(existing.rhPercent) : "");
+  const [fansRunning, setFansRunning] = useState(existing?.fansRunning ?? 0);
+  const [dehumidifiersRunning, setDehumidifiersRunning] = useState(existing?.dehumidifiersRunning ?? 0);
+  const [checks, setChecks] = useState<FloodVisitLike["checks"]>(
+    existing
+      ? { ...existing.checks }
+      : {
+          underlayRemoved: false,
+          antimicrobialApplied: false,
+          windowsClosed: false,
+          fansRepositioned: false,
+          dehumidifierEmptied: false,
+          extractedWater: false,
+          equipmentCollected: false,
+        },
+  );
 
   // Work out the round trip as soon as the popup opens — there and back.
+  // (Editing skips this: the trip's travel was recorded on the day.)
   useEffect(() => {
-    if (address.trim().length < 4) return;
+    if (existing || address.trim().length < 4) return;
     let alive = true;
     setTravelAuto("loading");
     void oneWayTravel(address.trim()).then((oneWay) => {
@@ -1282,17 +1313,23 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Readings prefill from the job's affected-areas register — one row per
-  // wet room/cabinet, percent blank until the meter's been in it.
+  // wet room/cabinet, percent blank until the meter's been in it. Editing
+  // prefills from the visit's own logged readings instead.
   const [readings, setReadings] = useState<ReadingRow[]>(
-    areas.length > 0 ? areas.map((a) => ({ location: a.name, percent: null })) : [{ location: "", percent: null }],
+    existing && existing.readings.length > 0
+      ? existing.readings.map((r) => ({ location: r.location, percent: r.percent }))
+      : areas.length > 0
+        ? areas.map((a) => ({ location: a.name, percent: null }))
+        : [{ location: "", percent: null }],
   );
-  const [notes, setNotes] = useState("");
-  const [photos, setPhotos] = useState<VisitPhoto[]>([]);
+  const [notes, setNotes] = useState(existing?.notes ?? "");
+  const [photos, setPhotos] = useState<VisitPhoto[]>(existing ? existing.photos.map((p) => ({ ...p })) : []);
   // Occupant sign-off — the tenant signs that today's work/readings are
   // right (29 Nov 2026 late gap audit). Optional, but it's the proof if a
-  // tenant later disputes the readings.
-  const [signedBy, setSignedBy] = useState("");
-  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
+  // tenant later disputes the readings. On an edit the signature on file
+  // carries over unless a new one is drawn (the pad always starts blank).
+  const [signedBy, setSignedBy] = useState(existing?.signedBy ?? "");
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(existing?.signatureDataUrl ?? null);
   const [err, setErr] = useState("");
   const [busyPhotos, setBusyPhotos] = useState(false);
   const meterRef = useRef<HTMLInputElement>(null);
@@ -1307,6 +1344,15 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
     },
     onError: (e) => setErr(e.message),
   });
+  const update = trpc.admin.updateFloodVisit.useMutation({
+    onSuccess: async () => {
+      await utils.admin.floodVisits.invalidate({ id });
+      await utils.admin.floodReportData.invalidate({ id });
+      onClose();
+    },
+    onError: (e) => setErr(e.message),
+  });
+  const pending = add.isPending || update.isPending;
 
   const numOrNull = (s: string): number | null => {
     const n = Number(s);
@@ -1315,7 +1361,7 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
   const cleanReadings = readings
     .filter((r) => r.location.trim().length > 0 && r.percent !== null)
     .map((r) => ({ location: r.location.trim(), percent: Math.max(0, Math.min(100, r.percent as number)) }));
-  const valid = visitedAt.length === 10 && workDone.trim().length > 0 && !add.isPending && !busyPhotos;
+  const valid = visitedAt.length === 10 && workDone.trim().length > 0 && !pending && !busyPhotos;
 
   const pickPhotos = (kind: VisitPhoto["kind"]) => async (e: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -1339,8 +1385,7 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
 
   const save = () => {
     if (!valid) return;
-    add.mutate({
-      id,
+    const payload = {
       visitedAt,
       workDone: workDone.trim(),
       minutesOnSite: Math.max(0, Math.round(minutesOnSite)),
@@ -1357,14 +1402,16 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
       signedBy: signedBy.trim(),
       signatureDataUrl,
       photos,
-    });
+    };
+    if (existing) update.mutate({ id, visitId: existing.id, ...payload });
+    else add.mutate({ id, ...payload });
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-charcoal/60 p-0 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="New site visit">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-charcoal/60 p-0 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label={existing ? `Edit visit ${visitNumber}` : "New site visit"}>
       <div className="max-h-[92svh] w-full max-w-2xl overflow-y-auto border-[1.5px] border-charcoal bg-background p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3">
-          <p className="font-display text-xl font-black text-charcoal">Visit {visitNumber} — log the checks</p>
+          <p className="font-display text-xl font-black text-charcoal">{existing ? `Edit visit ${visitNumber}` : `Visit ${visitNumber} — log the checks`}</p>
           <button type="button" className="text-2xl font-black leading-none text-charcoal/50 hover:text-charcoal" onClick={onClose} aria-label="Close">
             ×
           </button>
@@ -1608,6 +1655,12 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
           <p className="mb-2 text-[11px] text-charcoal/50">
             Ask the tenant to sign that today's work and readings are right — it's your proof if the readings are ever disputed. Prints in the report and on the drying certificate.
           </p>
+          {existing?.signatureDataUrl && !signatureDataUrl && (
+            <p className="mb-2 text-[11px] font-semibold text-charcoal/60">The signature from this visit is kept — draw a new one only if it needs replacing.</p>
+          )}
+          {existing?.signatureDataUrl && signatureDataUrl && (
+            <p className="mb-2 text-[11px] font-semibold text-charcoal/60">Signature on file — drawing on the pad replaces it.</p>
+          )}
           <input
             id="nv-signedby"
             type="text"
@@ -1625,7 +1678,7 @@ function NewVisitModal({ id, visitNumber, areas, address, onClose }: { id: numbe
         {err && <p className="mt-3 text-sm font-semibold text-destructive">{err}</p>}
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button type="button" className="btn-pill disabled:cursor-not-allowed disabled:opacity-40" disabled={!valid} onClick={save}>
-            {add.isPending ? "Saving…" : `Save visit ${visitNumber}`}
+            {pending ? "Saving…" : existing ? "Save changes" : `Save visit ${visitNumber}`}
           </button>
           <button type="button" className="text-sm font-bold text-charcoal/60 underline" onClick={onClose}>
             Cancel

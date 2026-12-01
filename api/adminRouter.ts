@@ -47,7 +47,7 @@ import {
   removeWorkOrderDoc as removeWorkOrderDocDb,
 } from "./workOrders";
 import { addFloodPhoto, getFloodPhotos, removeFloodPhoto } from "./floodPhotos";
-import { addFloodVisit, floodVisitTravel, getFloodVisits, removeFloodVisit } from "./floodVisits";
+import { addFloodVisit, floodVisitTravel, getFloodVisits, removeFloodVisit, updateFloodVisit } from "./floodVisits";
 import { getFloodProtocol, saveFloodProtocol } from "./floodProtocol";
 import { floodReportPdfBuffer, type FloodReportData } from "./floodReportPdf";
 import { dryingCertificatePdfBuffer } from "./dryingCertificatePdf";
@@ -1202,6 +1202,72 @@ export const adminRouter = createRouter({
         // The new visit's travel + time lands in the job total straight
         // away (1 Dec 2026, Benji) — null when no saved report yet or the
         // invoice's already out (frozen).
+        const newTotal = await repriceFloodFromVisits(input.id);
+        return { ok: true as const, count: visits.length, total: newTotal };
+      } catch (e) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: e instanceof Error ? e.message : "Couldn't save that visit" });
+      }
+    }),
+
+  // Edit a logged visit in place (1 Dec 2026, Benji: "we need an edit button
+  // for the visits for floods"). Same fields as add plus the visit id; the
+  // travel/time edit re-prices the job total just like adding a visit.
+  updateFloodVisit: adminProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        visitId: z.string().min(1).max(40),
+        visitedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        workDone: z.string().trim().max(2000).optional(),
+        minutesOnSite: z.number().int().min(0).max(600),
+        travelKm: z.number().min(0).max(2000).optional(),
+        travelMinutes: z.number().int().min(0).max(1440).optional(),
+        technicians: z.number().int().min(1).max(6).optional(),
+        tempC: z.number().min(-20).max(60).nullable(),
+        rhPercent: z.number().min(0).max(100).nullable(),
+        fansRunning: z.number().int().min(0).max(40),
+        dehumidifiersRunning: z.number().int().min(0).max(20),
+        checks: z.object({
+          underlayRemoved: z.boolean(),
+          antimicrobialApplied: z.boolean(),
+          windowsClosed: z.boolean(),
+          fansRepositioned: z.boolean(),
+          dehumidifierEmptied: z.boolean(),
+          extractedWater: z.boolean(),
+          equipmentCollected: z.boolean(),
+        }),
+        readings: z
+          .array(z.object({ location: z.string().trim().min(1).max(120), percent: z.number().min(0).max(100) }))
+          .max(24),
+        notes: z.string().trim().max(2000),
+        signedBy: z.string().trim().max(120).optional(),
+        signatureDataUrl: z.string().max(500_000).nullable().optional(),
+        photos: z
+          .array(
+            z.object({
+              fileName: z.string().max(140),
+              dataUrl: z.string().max(7_500_000),
+              kind: z.enum(["meter", "thermal", "general"]),
+            }),
+          )
+          .max(6),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      const [row] = await db.select().from(leads).where(eq(leads.id, input.id)).limit(1);
+      if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
+      try {
+        const { id: _leadId, visitId, ...visit } = input;
+        const visits = await updateFloodVisit(input.id, visitId, {
+          ...visit,
+          workDone: visit.workDone ?? "",
+          travelKm: visit.travelKm ?? 0,
+          travelMinutes: visit.travelMinutes ?? 0,
+          technicians: visit.technicians ?? 1,
+          signedBy: visit.signedBy ?? "",
+          signatureDataUrl: visit.signatureDataUrl ?? null,
+        });
         const newTotal = await repriceFloodFromVisits(input.id);
         return { ok: true as const, count: visits.length, total: newTotal };
       } catch (e) {
