@@ -4,7 +4,7 @@ import { adminProcedure, verifyAdminPassword, setAdminPassword } from "./adminAu
 import { publicQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { subscribers, leads, campaigns, discountCodes, availabilityBlocks } from "@db/schema";
-import { eq, desc, count, gte, isNotNull } from "drizzle-orm";
+import { eq, ne, and, desc, count, gte, isNull, isNotNull, sql } from "drizzle-orm";
 import { TIME_SLOTS, SLOT_START_MINUTES, HOME_BASE, driveMinutesFor, driveBetween, serviceSummary, serviceParts, serviceKinds, conditionLine, floodPrices, floodReportCharges, computeQuote, travelFeeForTown, estimateJobMinutes, slotsNeededFor, type QuoteInput, type ServiceKind } from "@contracts/rates";
 import { bookableDates, slotAllowedNow, canStart } from "@contracts/calendar";
 import { quoteInputSchema, calendarLoad } from "./publicRouter";
@@ -208,10 +208,26 @@ export const adminRouter = createRouter({
       .from(subscribers)
       .where(eq(subscribers.status, "active"));
     const [totalSubs] = await db.select({ n: count() }).from(subscribers);
-    const [newLeads] = await db
+    // 1 Dec 2026 (Benji: "21 quote leads? that was 60 yesterday"): the old
+    // "New quote leads" tile counted EVERY lead in status "new" — upcoming
+    // booked jobs and mid-run rug jobs included — so it read like a pile of
+    // fresh quotes. Split it: genuine new enquiries (nothing booked yet) vs
+    // booked jobs still to come.
+    const [newEnquiries] = await db
       .select({ n: count() })
       .from(leads)
-      .where(eq(leads.status, "new"));
+      .where(and(eq(leads.status, "new"), isNull(leads.bookingJson)));
+    const todayIso = new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Sydney" });
+    const [bookedUpcoming] = await db
+      .select({ n: count() })
+      .from(leads)
+      .where(
+        and(
+          isNotNull(leads.bookingJson),
+          ne(leads.status, "completed"),
+          sql`JSON_UNQUOTE(JSON_EXTRACT(${leads.bookingJson}, '$.preferredDate')) >= ${todayIso}`,
+        ),
+      );
     const [monthLeads] = await db
       .select({ n: count() })
       .from(leads)
@@ -223,7 +239,8 @@ export const adminRouter = createRouter({
     return {
       activeSubscribers: activeSubs.n,
       totalSubscribers: totalSubs.n,
-      newLeads: newLeads.n,
+      newEnquiries: newEnquiries.n,
+      bookedUpcoming: bookedUpcoming.n,
       leadsThisMonth: monthLeads.n,
       campaignsSent: campaignCount.n,
       smtpConfigured: isSmtpConfigured(smtp),

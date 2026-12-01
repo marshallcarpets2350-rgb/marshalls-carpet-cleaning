@@ -1123,7 +1123,8 @@ export default function Admin() {
         <div className="grid gap-px border-[1.5px] border-charcoal bg-charcoal sm:grid-cols-2 lg:grid-cols-4">
           {[
             { n: d.activeSubscribers, label: "Active subscribers", tab: "subscribers" as Tab },
-            { n: d.newLeads, label: "New quote leads", tab: "leads" as Tab },
+            { n: d.newEnquiries, label: "New enquiries to action", tab: "leads" as Tab },
+            { n: d.bookedUpcoming, label: "Booked & coming up", tab: "runsheet" as Tab },
             { n: d.leadsThisMonth, label: "Leads this month", tab: "leads" as Tab },
             { n: d.campaignsSent, label: "Campaigns sent", tab: "newsletter" as Tab },
           ].map((c) => (
