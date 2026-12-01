@@ -968,7 +968,7 @@ const VISIT_COLORS = ["#1A6FD1", "#F97316", "#16A34A", "#E91E63"];
 /** The visits log on a flood job — one line per visit, tap to expand, and
  *  the "+ New visit" popup. Module-level with its own query — the
  *  OwingBadge rule. */
-function FloodVisits({ id, areas, address }: { id: number; areas: { name: string }[]; address: string }) {
+function FloodVisits({ id, areas, address, canFinish }: { id: number; areas: { name: string }[]; address: string; canFinish: boolean }) {
   const visits = trpc.admin.floodVisits.useQuery({ id });
   const [showNew, setShowNew] = useState(false);
   // 1 Dec 2026 (Benji: "edit button for the visits") — which visit is open
@@ -990,6 +990,7 @@ function FloodVisits({ id, areas, address }: { id: number; areas: { name: string
         as the drying log in the insurer report. Every visit bills time on site
         (hourly, per operator) + travel, floored at the ${FLOOD_RATES.visitMinimum} minimum —{" "}
         <span className="font-semibold text-charcoal">the job total updates itself the moment a visit is saved or deleted.</span>{" "}
+        Mid-job visits email the customer a drying update automatically (untick in the popup to keep one quiet); save the gear-collected visit as an END visit and the whole job-done package fires from the same save.{" "}
         {list.length} visit{list.length === 1 ? "" : "s"} logged.
       </p>
       {collected && (
@@ -1004,7 +1005,7 @@ function FloodVisits({ id, areas, address }: { id: number; areas: { name: string
           ))}
         </div>
       )}
-      {showNew && <NewVisitModal id={id} visitNumber={list.length + 1} areas={areas} address={address} onClose={() => setShowNew(false)} />}
+      {showNew && <NewVisitModal id={id} visitNumber={list.length + 1} areas={areas} address={address} canFinish={canFinish} onClose={() => setShowNew(false)} />}
       {editing && (
         <NewVisitModal
           id={id}
@@ -1012,6 +1013,7 @@ function FloodVisits({ id, areas, address }: { id: number; areas: { name: string
           areas={areas}
           address={address}
           existing={editing.visit}
+          canFinish={canFinish}
           onClose={() => setEditing(null)}
         />
       )}
@@ -1270,9 +1272,19 @@ function SignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void
  *  pass `existing` and the same form edits that visit in place — everything
  *  pre-fills, the signature and photos carry over unless replaced, and the
  *  save calls updateFloodVisit (which re-prices the job like add/delete). */
-function NewVisitModal({ id, visitNumber, areas, address, existing, onClose }: { id: number; visitNumber: number; areas: { name: string }[]; address: string; existing?: FloodVisitLike; onClose: () => void }) {
+function NewVisitModal({ id, visitNumber, areas, address, existing, canFinish, onClose }: { id: number; visitNumber: number; areas: { name: string }[]; address: string; existing?: FloodVisitLike; canFinish: boolean; onClose: () => void }) {
   const utils = trpc.useUtils();
   const [visitedAt, setVisitedAt] = useState(existing?.visitedAt ?? todayIso());
+  // The big visit-type tick up the top (1 Dec 2026, Benji: "tick big box up
+  // the top as it's an important box … coloured box or border that u tick as
+  // mid job visit or end"). MID-JOB = gear keeps running, the drying update
+  // emails itself on save; END = confirmed dry, gear collected, and the
+  // job-done package (invoice + report + certificate, one PDF) fires from
+  // the same save.
+  const [visitKind, setVisitKind] = useState<"mid" | "end">(existing?.checks.equipmentCollected ? "end" : "mid");
+  // Mid-job visits 2+ email the customer a drying update on save — on by
+  // default, untick to keep this visit quiet.
+  const [sendUpdate, setSendUpdate] = useState(true);
   const [workDone, setWorkDone] = useState(existing?.workDone ?? "");
   const [minutesOnSite, setMinutesOnSite] = useState(existing?.minutesOnSite ?? 0);
   // Travel for THIS trip out (29 Nov 2026, Benji: "each visit is more travel
@@ -1349,9 +1361,25 @@ function NewVisitModal({ id, visitNumber, areas, address, existing, onClose }: {
     onSuccess: async () => {
       await utils.admin.floodVisits.invalidate({ id });
       await utils.admin.floodReportData.invalidate({ id });
+      // END visit — the visit's in; now fire the job-done package straight
+      // from the popup (one PDF: invoice + report + certificate). A send
+      // failure leaves the visit saved and points at the sidebar button.
+      if (!existing && visitKind === "end" && canFinish) {
+        jobDone.mutate({ id });
+        return;
+      }
       onClose();
     },
     onError: (e) => setErr(e.message),
+  });
+  const jobDone = trpc.admin.floodJobDone.useMutation({
+    onSuccess: async () => {
+      await utils.admin.listLeads.invalidate();
+      await utils.admin.floodVisits.invalidate({ id });
+      await utils.admin.floodReportData.invalidate({ id });
+      onClose();
+    },
+    onError: (e) => setErr(`Visit saved ✓ — but the job-done email didn't go: ${e.message} Use the "Job done" button in the sidebar.`),
   });
   const update = trpc.admin.updateFloodVisit.useMutation({
     onSuccess: async () => {
@@ -1361,7 +1389,20 @@ function NewVisitModal({ id, visitNumber, areas, address, existing, onClose }: {
     },
     onError: (e) => setErr(e.message),
   });
-  const pending = add.isPending || update.isPending;
+  const pending = add.isPending || update.isPending || jobDone.isPending;
+
+  // END visit = gear collected: tick the box, zero the running-gear counts.
+  // MID-JOB unticks it again (gear counts stay as typed).
+  const pickKind = (k: "mid" | "end") => {
+    setVisitKind(k);
+    if (k === "end") {
+      setChecks((c) => ({ ...c, equipmentCollected: true }));
+      setFansRunning(0);
+      setDehumidifiersRunning(0);
+    } else {
+      setChecks((c) => ({ ...c, equipmentCollected: false }));
+    }
+  };
 
   const numOrNull = (s: string): number | null => {
     const n = Number(s);
@@ -1413,7 +1454,17 @@ function NewVisitModal({ id, visitNumber, areas, address, existing, onClose }: {
       photos,
     };
     if (existing) update.mutate({ id, visitId: existing.id, ...payload });
-    else add.mutate({ id, ...payload });
+    else {
+      if (
+        visitKind === "end" &&
+        canFinish &&
+        !window.confirm(
+          "Final visit — gear collected. Saving logs the visit, then the job-done email (invoice + full report + drying certificate in one PDF) goes to the customer and any CCs, and the job moves to Awaiting payment. Go ahead?",
+        )
+      )
+        return;
+      add.mutate({ id, ...payload, sendUpdate: visitKind === "mid" && visitNumber > 1 ? sendUpdate : false });
+    }
   };
 
   return (
@@ -1424,6 +1475,45 @@ function NewVisitModal({ id, visitNumber, areas, address, existing, onClose }: {
           <button type="button" className="text-2xl font-black leading-none text-charcoal/50 hover:text-charcoal" onClick={onClose} aria-label="Close">
             ×
           </button>
+        </div>
+
+        {/* The big visit-type tick (1 Dec 2026, Benji: "tick big box up the
+            top as it's an important box … coloured box or border that u tick
+            as mid job visit or end"). MID-JOB = gear keeps running and the
+            drying update emails itself on save; END = confirmed dry, gear
+            collected, job-done package fires from the same save. */}
+        <div className="mt-4">
+          <p className={labelCls}>What kind of visit is this?</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              aria-pressed={visitKind === "mid"}
+              onClick={() => pickKind("mid")}
+              className={`border-2 p-3 text-left ${visitKind === "mid" ? "border-[#1A6FD1] bg-[#C5E3F8]/40" : "border-charcoal/25 bg-background"}`}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className="text-sm font-black uppercase tracking-widest text-[#1A6FD1]">Mid-job visit</span>
+                {visitKind === "mid" && <span className="bg-[#1A6FD1] px-2 py-0.5 text-[11px] font-black text-white">✓ TICKED</span>}
+              </span>
+              <span className="mt-1 block text-xs leading-relaxed text-charcoal/70">
+                Readings &amp; checks — the gear keeps running. The drying update emails itself when this saves.
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={visitKind === "end"}
+              onClick={() => pickKind("end")}
+              className={`border-2 p-3 text-left ${visitKind === "end" ? "border-[#16A34A] bg-[#F0FDF4]" : "border-charcoal/25 bg-background"}`}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className="text-sm font-black uppercase tracking-widest text-[#16A34A]">End visit</span>
+                {visitKind === "end" && <span className="bg-[#16A34A] px-2 py-0.5 text-[11px] font-black text-white">✓ TICKED</span>}
+              </span>
+              <span className="mt-1 block text-xs leading-relaxed text-charcoal/70">
+                Confirmed dry — equipment collected. Saving fires the job-done package: invoice + report + certificate in one PDF.
+              </span>
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
@@ -1684,10 +1774,40 @@ function NewVisitModal({ id, visitNumber, areas, address, existing, onClose }: {
           </div>
         </div>
 
+        {/* What emails when this saves (1 Dec 2026, Benji: "as automated as
+            possible … emailed when certain inputs are entered"). Visit 1 =
+            the day-1 update; mid-job 2+ = the drying update (untick to keep
+            quiet); END = the job-done package. Edits never auto-send. */}
+        {!existing && (
+          <div className="mt-4 border-[1.5px] border-charcoal/25 bg-creamlight p-3">
+            {visitNumber === 1 && visitKind === "mid" && (
+              <p className="text-xs leading-relaxed text-charcoal/70">
+                <span className="font-bold text-charcoal">Email on save:</span> this is visit 1 — the day 1 update (what we found, the gear on site, what to expect, running total) emails itself the moment this saves, as long as the report's saved.
+              </p>
+            )}
+            {visitNumber > 1 && visitKind === "mid" && (
+              <label className="flex items-start gap-2 text-sm font-semibold text-charcoal">
+                <input type="checkbox" className="mt-0.5" checked={sendUpdate} onChange={(e) => setSendUpdate(e.target.checked)} />
+                <span>
+                  Email the drying update when this saves — the readings trend, today's work, the gear still running and the running total. Untick to keep this visit quiet.
+                </span>
+              </label>
+            )}
+            {visitKind === "end" && (
+              <p className="text-xs leading-relaxed text-charcoal/70">
+                <span className="font-bold text-charcoal">Email on save:</span>{" "}
+                {canFinish
+                  ? "saving this final visit fires the job-done package — invoice, full report and drying certificate in one PDF to the customer and any CCs — and the job moves to Awaiting payment."
+                  : "the job-done package can't send yet (save the report and add a customer email first — unsaved report changes also block it). The visit still logs as gear-collected; use the Job done button in the sidebar once it's ready."}
+              </p>
+            )}
+          </div>
+        )}
+
         {err && <p className="mt-3 text-sm font-semibold text-destructive">{err}</p>}
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <button type="button" className="btn-pill disabled:cursor-not-allowed disabled:opacity-40" disabled={!valid} onClick={save}>
-            {pending ? "Saving…" : existing ? "Save changes" : `Save visit ${visitNumber}`}
+            {pending ? (jobDone.isPending ? "Sending package…" : "Saving…") : existing ? "Save changes" : visitKind === "end" ? "Save final visit & send" : `Save visit ${visitNumber}`}
           </button>
           <button type="button" className="text-sm font-bold text-charcoal/60 underline" onClick={onClose}>
             Cancel
@@ -2106,7 +2226,7 @@ function ReportForm({
             </div>
           </div>
           <SectionHead n={5} title="Return visits — the drying log" sub="Every trip back: readings, gear checks, travel — each visit bills itself from the log." />
-          <FloodVisits id={data.lead.id} areas={affectedAreas.filter((a) => a.name.trim().length > 0)} address={propertyAddress} />
+          <FloodVisits id={data.lead.id} areas={affectedAreas.filter((a) => a.name.trim().length > 0)} address={propertyAddress} canFinish={canEmail} />
 
           <SectionHead n={6} title="The after-flood clean" sub="Once the gear's dried it out and you're back to clean the carpet that was soaked." />
           <div className="border-[1.5px] border-charcoal bg-creamlight p-4">
@@ -2240,7 +2360,7 @@ function ReportForm({
                 to the customer and any CCs, and stamps the job invoiced.
                 Saving stays silent; nothing else goes out. */}
             <p className="mt-3 border-[1.5px] border-charcoal/25 bg-creamlight p-2.5 text-xs leading-relaxed text-charcoal/60">
-              Saving is silent — but the day 1 update fires itself the moment the first visit is logged with the report saved (or the other way round). If it couldn't go, the amber note below pushes you. Job done still = one email with everything in a single PDF.
+              Saving is silent — the emails fire from the visit log: day 1 update on the first visit, a drying update on every mid-job visit (untick in the popup to skip), and an END visit fires the job-done package itself. If a send can't go, the amber note above pushes you.
             </p>
             {/* 1 Dec 2026 (Benji: "pushes you to get day one update sent
                 out") — amber nag whenever the update's due but unsent. */}

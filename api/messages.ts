@@ -1264,6 +1264,182 @@ export function floodDayOneEmailHtml(lead: LeadRow, info: FloodDayOneInfo): stri
   ${signOff("Thanks for your patience while the gear runs")}`);
 }
 
+/** Mid-job drying update (1 Dec 2026, Benji: "as automated as possible …
+ *  emailed when certain inputs are entered … mid job visit"). Every return
+ *  visit 2+ that ISN'T the gear-off day fires this automatically when the
+ *  visit saves: how the readings are moving, what we did today, what's
+ *  still running, and where the running total sits. The final
+ *  (equipment-collected) visit skips it — the job-done package goes instead. */
+export interface FloodProgressInfo {
+  visitNumber: number; // this visit's number (2+)
+  visitedAt: string; // yyyy-mm-dd
+  workDone: string;
+  visitChecks: string[]; // plain-English actions ticked this visit
+  // Reading trend per spot: the most recent earlier figure vs today's
+  // (prev null = the spot's first reading is today).
+  readings: { location: string; prev: number | null; now: number }[];
+  tempC: number | null;
+  rhPercent: number | null;
+  fans: number;
+  dehumidifiers: number;
+  roomsOffLimits: boolean;
+  noSleeping: boolean;
+  runningTotal: number;
+  invoiced: boolean;
+  expected: { total: number; perExtraDay: number; visitFee: number } | null;
+  notes: string;
+}
+
+function trendWord(prev: number | null, now: number): string {
+  if (prev === null) return "first reading";
+  if (now < prev) return "falling";
+  if (now > prev) return "up a touch";
+  return "steady";
+}
+
+export function floodProgressEmail(lead: LeadRow, info: FloodProgressInfo): { subject: string; text: string } {
+  const ref = bookingReference(lead);
+  const where = lead.address || "the property";
+  const jobDate = new Date(`${info.visitedAt}T12:00:00`).toLocaleDateString("en-AU", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const gear: string[] = [];
+  if (info.fans > 0) gear.push(`${info.fans} drying fan${info.fans > 1 ? "s" : ""}`);
+  if (info.dehumidifiers > 0) gear.push(`${info.dehumidifiers} dehumidifier${info.dehumidifiers > 1 ? "s" : ""}`);
+  const gearLine = gear.join(" and ");
+  const readingLines =
+    info.readings.length > 0
+      ? info.readings
+          .map((r) => `• ${r.location}: ${r.prev === null ? `${r.now}% (first reading)` : `${r.prev}% → ${r.now}% (${trendWord(r.prev, r.now)})`}`)
+          .join("\n")
+      : "• No new meter readings this visit.";
+  const condBits: string[] = [];
+  if (info.tempC !== null) condBits.push(`${info.tempC}°C`);
+  if (info.rhPercent !== null) condBits.push(`${info.rhPercent}% humidity`);
+  const condLine = condBits.length > 0 ? `\n• In the room today: ${condBits.join(", ")}.` : "";
+  const checksBlock = info.visitChecks.length > 0 ? `\n${info.visitChecks.map((c) => `• ${c}`).join("\n")}` : "";
+  const safetyLine =
+    info.roomsOffLimits || info.noSleeping
+      ? `\n• ${[info.roomsOffLimits ? "the wet rooms stay off-limits" : "", info.noSleeping ? "nobody sleeps in the affected rooms" : ""].filter(Boolean).join(" and ")} until we confirm they're dry.`
+      : "";
+  const gearSection = gearLine
+    ? `• ${gearLine} — still running around the clock. Please leave it on: switching it off adds days.${safetyLine}`
+    : `• No drying gear left running from this visit.${safetyLine}`;
+  const costLine = info.invoiced
+    ? `Cost to date: ${money(info.runningTotal)} as invoiced.`
+    : `Running total so far: ${money(info.runningTotal)} — it only moves with drying time (return visits and gear days).`;
+  const expectedLine = info.expected
+    ? `\nStill tracking to land around ${money(info.expected.total)} if it dries in the usual time — each extra day of gear adds about ${money(info.expected.perExtraDay)}, plus ${money(info.expected.visitFee)} per extra visit.`
+    : "";
+  const notesBlock = info.notes.trim() ? `\nNOTES FROM TODAY\n${info.notes.trim()}\n` : "";
+  return {
+    subject: `Drying update — visit ${info.visitNumber} — ${where} (${ref})`,
+    text: `Hi ${greetName(lead)},
+
+Visit ${info.visitNumber} at ${where} is done — here's how it's drying.
+
+MOISTURE READINGS — ${jobDate}
+${readingLines}${condLine}
+
+WHAT WE DID THIS VISIT
+${info.workDone}${checksBlock}
+
+DRYING GEAR ON SITE
+${gearSection}
+
+WHAT HAPPENS NEXT
+• We keep coming back for readings until the numbers say dry — the gear comes off that day, and everything (invoice, full insurer report, drying certificate) lands in one email.
+
+WHERE THE COST SITS
+${costLine}${expectedLine}
+${notesBlock}
+Any questions at all — call us on ${BUSINESS.phone}.
+
+— ${BUSINESS.name}
+${BUSINESS.phone} · ${BUSINESS.email}`,
+  };
+}
+
+/** Rich HTML twin of the mid-job drying update — same boxed standard as the
+ *  day-1 email: readings-trend box (green falling / amber rising), the work
+ *  box, gear box, running-total panel and the refreshed projection. */
+export function floodProgressEmailHtml(lead: LeadRow, info: FloodProgressInfo): string {
+  const ref = bookingReference(lead);
+  const where = lead.address || "the property";
+  const jobDate = new Date(`${info.visitedAt}T12:00:00`).toLocaleDateString("en-AU", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  const gear: string[] = [];
+  if (info.fans > 0) gear.push(`${info.fans} drying fan${info.fans > 1 ? "s" : ""}`);
+  if (info.dehumidifiers > 0) gear.push(`${info.dehumidifiers} dehumidifier${info.dehumidifiers > 1 ? "s" : ""}`);
+  const gearLine = gear.join(" and ");
+  const readingRows =
+    info.readings.length > 0
+      ? info.readings
+          .map((r) => {
+            const word = trendWord(r.prev, r.now);
+            const color = r.prev === null ? BRAND.grey : r.now < r.prev ? "#15803D" : r.now > r.prev ? "#B45309" : BRAND.grey;
+            return detailRow(
+              esc(r.location),
+              `${r.prev === null ? "" : `<span style="color:${BRAND.grey}">${r.prev}% → </span>`}<strong>${r.now}%</strong> <span style="font-size:12px;color:${color}">(${word})</span>`,
+            );
+          })
+          .join("")
+      : detailRow("READINGS", "No new meter readings this visit.");
+  const condBits: string[] = [];
+  if (info.tempC !== null) condBits.push(`${info.tempC}°C`);
+  if (info.rhPercent !== null) condBits.push(`${info.rhPercent}% humidity`);
+  const pleaseBits = gearLine
+    ? [`<strong>${esc(gearLine)}</strong> — running around the clock. Leave it on: switching it off adds days.`]
+    : ["No drying gear left running from this visit."];
+  if (info.roomsOffLimits) pleaseBits.push("The wet rooms stay off-limits until they're dry — kids and pets out.");
+  if (info.noSleeping) pleaseBits.push("Nobody sleeps in the affected rooms until we confirm they're dry and sanitised.");
+  const costNote = info.invoiced
+    ? "as invoiced"
+    : "moves only with drying time — full itemised breakdown comes with the invoice";
+  return emailFrame(`
+  ${mailHeading(`DRYING UPDATE — VISIT ${info.visitNumber}`, `Reference <strong>${esc(ref)}</strong> &nbsp;·&nbsp; ${esc(where)}`)}
+
+  <p style="font-size:14px;line-height:1.6;margin:0 0 18px">Hi ${esc(greetName(lead))},<br><br>
+  Visit ${info.visitNumber} at ${esc(where)} is done — here's how it's drying.</p>
+
+  <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin:0 0 6px">MOISTURE READINGS — ${esc(jobDate.toUpperCase())}</div>
+  ${detailsBox(readingRows + (condBits.length > 0 ? detailRow("CONDITIONS", esc(condBits.join(", "))) : ""))}
+
+  <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin:0 0 6px">WHAT WE DID THIS VISIT</div>
+  ${detailsBox(
+    detailRow("ON THE DAY", esc(info.workDone)) +
+      (info.visitChecks.length > 0 ? detailRow("CHECKS", bulletList(info.visitChecks.map((c) => esc(c)))) : ""),
+  )}
+
+  <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin:0 0 6px">DRYING GEAR ON SITE</div>
+  ${detailsBox(detailRow(gearLine ? "RUNNING 24/7" : "GEAR", pleaseBits.join(" ")))}
+
+  <div style="font-size:13px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue};margin:0 0 6px">WHAT HAPPENS NEXT</div>
+  ${bulletList([
+    "We keep coming back for readings until the numbers say dry — the gear comes off that day, and everything (invoice, full insurer report, drying certificate) lands in one email.",
+  ])}
+
+  ${totalBox(info.runningTotal, costNote, info.invoiced ? "COST TO DATE" : "RUNNING TOTAL SO FAR")}
+
+  ${info.expected ? `<div style="border:1.5px solid ${BRAND.blue};border-radius:8px;background:${BRAND.light};padding:14px 16px;margin:0 0 18px">
+    <div style="font-size:11px;font-weight:bold;letter-spacing:1px;color:${BRAND.blue}">EXPECTED FINAL COST — ESTIMATE</div>
+    <div style="font-size:14px;line-height:1.6;color:${BRAND.charcoal};margin-top:6px">Still tracking to land around <strong>${money(info.expected.total)}</strong> if it dries in the usual time. Runs longer? Each extra day of gear adds about <strong>${money(info.expected.perExtraDay)}</strong>, plus ${money(info.expected.visitFee)} per extra visit.</div>
+  </div>` : ""}
+
+  ${info.notes.trim() ? ctaBox(`<strong>Notes from today:</strong> ${esc(info.notes.trim())}`) : ""}
+
+  <p style="font-size:13px;line-height:1.6;color:${BRAND.grey};margin:0 0 18px">Any questions at all — call us on ${esc(BUSINESS.phone)}.</p>
+
+  ${signOff("Thanks for your patience while the gear runs")}`);
+}
+
 /** The tenant/agent "drying plan" message (29 Nov 2026 late gap audit) —
  *  sent once the gear's on site so everyone knows the rules: gear stays
  *  ON, wet rooms are off-limits, we're coming back. CAT 2/3 adds the

@@ -33,6 +33,8 @@ import {
   floodPlanEmail,
   floodDayOneEmail,
   floodDayOneEmailHtml,
+  floodProgressEmail,
+  floodProgressEmailHtml,
   dryingCertificateEmail,
   floodJobDoneEmail,
   floodJobDoneEmailHtml,
@@ -225,6 +227,97 @@ async function sendFloodDayOneCore(
   return to;
 }
 
+/** Build + send + stamp the mid-job drying update (1 Dec 2026, Benji: "as
+ *  automated as possible … emailed when certain inputs are entered … mid
+ *  job visit"). Fires from the visit save for return visits 2+; the final
+ *  gear-collected visit never comes here (the job-done package goes
+ *  instead). Returns the "to" list. */
+async function sendFloodProgressCore(
+  lead: typeof leads.$inferSelect,
+  report: FloodReportData,
+  visits: FloodVisit[],
+): Promise<string> {
+  const db = getDb();
+  let parsed: Record<string, unknown> = {};
+  try { parsed = JSON.parse(lead.quoteJson); } catch { /* fall through */ }
+  const latest = visits[visits.length - 1];
+  // Same money rule as the day-1 send: invoiced jobs show the frozen
+  // figure, otherwise the live recompute (visits bill as they're logged).
+  const recomputed = floodReportCharges(report, report.rates, visits.map(floodVisitTravel));
+  const invoiced = lead.invoiceSentAt != null;
+  const stored = parsed.breakdown as { total?: number } | undefined;
+  const total = invoiced && typeof stored?.total === "number" ? stored.total : recomputed.total;
+
+  const visitChecks: string[] = [];
+  if (latest.checks.extractedWater) visitChecks.push("More standing water extracted with the suction machine");
+  if (latest.checks.underlayRemoved) visitChecks.push("Wet underlay lifted and removed");
+  if (latest.checks.antimicrobialApplied) visitChecks.push("Antimicrobial treatment applied");
+  if (latest.checks.fansRepositioned) visitChecks.push("Fans moved onto the wettest spots");
+  if (latest.checks.dehumidifierEmptied) visitChecks.push("Dehumidifier emptied and drain checked");
+
+  // Reading trend — each of today's spots against the most recent earlier
+  // figure for the same spot (null when it's new today).
+  const earlier = visits.slice(0, -1);
+  const prevReading = (loc: string): number | null => {
+    for (let i = earlier.length - 1; i >= 0; i--) {
+      const hit = earlier[i].readings.find((r) => r.location.trim().toLowerCase() === loc.trim().toLowerCase());
+      if (hit) return hit.percent;
+    }
+    return null;
+  };
+
+  // Same expected-final-cost projection as the day-1 update, refreshed to
+  // today's figure and the gear the visit says is still running.
+  const rates = report.rates ?? floodPrices(await loadBfybModel());
+  const visitFee = rates.visitMinimum ?? 150;
+  const perExtraDay = latest.fansRunning * (rates.fanPerDay ?? 45) + latest.dehumidifiersRunning * (rates.dehumidifierPerDay ?? 95);
+  const plannedDays = Math.max(report.fanDays ?? 0, report.dehumidifierDays ?? 0);
+  const remainingVisits = Math.max(0, Math.max(1, Math.ceil(plannedDays / 2)) - visits.length);
+  const expected =
+    !invoiced && perExtraDay > 0
+      ? {
+          total: Math.round(total + remainingVisits * visitFee),
+          perExtraDay: Math.round(perExtraDay),
+          visitFee,
+        }
+      : null;
+
+  const info = {
+    visitNumber: visits.length,
+    visitedAt: latest.visitedAt,
+    workDone: latest.workDone || "Moisture readings and gear checks.",
+    visitChecks,
+    readings: latest.readings.map((r) => ({ location: r.location, prev: prevReading(r.location), now: r.percent })),
+    tempC: latest.tempC,
+    rhPercent: latest.rhPercent,
+    fans: latest.fansRunning,
+    dehumidifiers: latest.dehumidifiersRunning,
+    roomsOffLimits: latest.checks.roomsOffLimits,
+    noSleeping: latest.checks.noSleeping,
+    runningTotal: total,
+    invoiced,
+    expected,
+    notes: latest.notes ?? "",
+  };
+  const smtp = await loadSmtpConfig();
+  if (!isSmtpConfigured(smtp))
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Gmail settings aren't saved yet" });
+  const em = floodProgressEmail(lead as never, info);
+  const ccList = (report.ccEmails ?? "")
+    .split(",")
+    .map((e) => e.trim())
+    .filter((e) => e.includes("@") && e.toLowerCase() !== lead.email!.toLowerCase());
+  const to = [lead.email!, ...ccList].join(", ");
+  await sendMail(smtp, to, em.subject, em.text, [
+    { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
+  ], floodProgressEmailHtml(lead as never, info));
+  // Stamp per visit id — an edit/re-save of the same visit never re-sends.
+  parsed.floodProgressSentFor = latest.id;
+  parsed.floodProgressSentAt = new Date().toISOString();
+  await db.update(leads).set({ quoteJson: JSON.stringify(parsed) }).where(eq(leads.id, lead.id));
+  return to;
+}
+
 /** Auto-send the day-1 update the moment the day-one inputs are complete
  *  (1 Dec 2026, Benji: "auto sends when completed day 1 inputs") — i.e. the
  *  FIRST visit logged with the report already saved, or the report saved
@@ -244,9 +337,40 @@ async function maybeAutoFloodDayOne(leadId: number): Promise<void> {
     if (!report) return;
     const visits = await getFloodVisits(leadId);
     if (visits.length !== 1) return; // first-visit window only
+    if (visits[0].checks.equipmentCollected) return; // dried same day — the job-done package covers it
     const smtp = await loadSmtpConfig();
     if (!isSmtpConfigured(smtp)) return;
     await sendFloodDayOneCore(lead, report, visits);
+  } catch {
+    /* a failed auto-send must never break the save that triggered it */
+  }
+}
+
+/** Auto-send the mid-job drying update the moment a return visit is saved
+ *  (1 Dec 2026, Benji: "as automated as possible … emailed when certain
+ *  inputs are entered"). Visit 1 belongs to the day-1 update; the final
+ *  gear-collected visit belongs to the job-done package — both skip this.
+ *  Stamped per visit id so an edit/re-save never re-sends, and the popup's
+ *  "email the drying update" tick (sendUpdate) can keep a visit quiet.
+ *  Failures never break the visit save that triggered it. */
+async function maybeAutoFloodProgress(leadId: number, sendUpdate: boolean): Promise<void> {
+  try {
+    if (!sendUpdate) return; // unticked in the visit popup — keep it quiet
+    const db = getDb();
+    const [lead] = await db.select().from(leads).where(eq(leads.id, leadId)).limit(1);
+    if (!lead || !lead.email) return;
+    let parsed: Record<string, unknown> = {};
+    try { parsed = JSON.parse(lead.quoteJson); } catch { return; }
+    const report = parsed.floodReport as FloodReportData | undefined;
+    if (!report) return;
+    const visits = await getFloodVisits(leadId);
+    if (visits.length < 2) return; // visit 1 = the day-1 update
+    const latest = visits[visits.length - 1];
+    if (latest.checks.equipmentCollected) return; // final visit = the job-done package
+    if (parsed.floodProgressSentFor === latest.id) return; // already told them about this visit
+    const smtp = await loadSmtpConfig();
+    if (!isSmtpConfigured(smtp)) return;
+    await sendFloodProgressCore(lead, report, visits);
   } catch {
     /* a failed auto-send must never break the save that triggered it */
   }
@@ -1295,6 +1419,9 @@ export const adminRouter = createRouter({
             }),
           )
           .max(6),
+        // "Email the drying update" tick in the popup (1 Dec 2026, Benji) —
+        // default on for mid-job visits 2+; false keeps this visit quiet.
+        sendUpdate: z.boolean().optional(),
       }),
     )
     .mutation(async ({ input }) => {
@@ -1302,7 +1429,7 @@ export const adminRouter = createRouter({
       const [row] = await db.select().from(leads).where(eq(leads.id, input.id)).limit(1);
       if (!row) throw new TRPCError({ code: "NOT_FOUND", message: "Job not found" });
       try {
-        const { id: _leadId, ...visit } = input;
+        const { id: _leadId, sendUpdate, ...visit } = input;
         const visits = await addFloodVisit(input.id, {
           ...visit,
           workDone: visit.workDone ?? "",
@@ -1320,6 +1447,11 @@ export const adminRouter = createRouter({
         // "what to expect" update fires itself (1 Dec 2026, Benji) — silent
         // no-op unless the window's right.
         await maybeAutoFloodDayOne(input.id);
+        // Mid-job visit 2+? The drying update (readings trend, today's work,
+        // running total) fires itself unless the popup tick said keep quiet
+        // (1 Dec 2026, Benji). Final gear-collected visits skip it — the
+        // job-done package covers them.
+        await maybeAutoFloodProgress(input.id, sendUpdate !== false);
         return { ok: true as const, count: visits.length, total: newTotal };
       } catch (e) {
         throw new TRPCError({ code: "BAD_REQUEST", message: e instanceof Error ? e.message : "Couldn't save that visit" });
