@@ -953,6 +953,11 @@ const CHECK_ITEMS: { key: keyof FloodVisitLike["checks"]; label: string }[] = [
 const visitDay = (iso: string) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short" });
 
+/** 1 Dec 2026 (Benji): every visit gets its own border colour so the drying
+ *  log reads at a glance — brand blue first, then hot orange / hot green /
+ *  hot pink (the report's payment-title colours), cycling for 5+ visits. */
+const VISIT_COLORS = ["#1A6FD1", "#F97316", "#16A34A", "#E91E63"];
+
 /** The visits log on a flood job — one line per visit, tap to expand, and
  *  the "+ New visit" popup. Module-level with its own query — the
  *  OwingBadge rule. */
@@ -973,7 +978,9 @@ function FloodVisits({ id, areas, address }: { id: number; areas: { name: string
       <p className="mt-0.5 text-xs text-charcoal/60">
         Log every return — readings, checklist, meter &amp; thermal photos. They print
         as the drying log in the insurer report. Every visit bills time on site
-        (hourly, per operator) + travel, floored at the ${FLOOD_RATES.visitMinimum} minimum. {list.length} visit{list.length === 1 ? "" : "s"} logged.
+        (hourly, per operator) + travel, floored at the ${FLOOD_RATES.visitMinimum} minimum —{" "}
+        <span className="font-semibold text-charcoal">the job total updates itself the moment a visit is saved or deleted.</span>{" "}
+        {list.length} visit{list.length === 1 ? "" : "s"} logged.
       </p>
       {collected && (
         <p className="mt-2 border-[1.5px] border-[#15803D] bg-[#F0FDF4] px-3 py-2 text-xs font-bold text-[#15803D]">
@@ -1000,6 +1007,8 @@ function VisitCard({ leadId, visit: v, index }: { leadId: number; visit: FloodVi
   const remove = trpc.admin.removeFloodVisit.useMutation({
     onSuccess: async () => {
       await utils.admin.floodVisits.invalidate({ id: leadId });
+      // Deleting a visit re-prices the job server-side — refresh the total.
+      await utils.admin.floodReportData.invalidate({ id: leadId });
     },
     onError: (e) => setErr(e.message),
   });
@@ -1010,11 +1019,16 @@ function VisitCard({ leadId, visit: v, index }: { leadId: number; visit: FloodVi
   if (v.dehumidifiersRunning > 0) cond.push(`${v.dehumidifiersRunning} dehum`);
   const doneCount = CHECK_ITEMS.filter((c) => v.checks[c.key]).length;
 
+  const color = VISIT_COLORS[index % VISIT_COLORS.length];
+
   return (
-    <div className="border-[1.5px] border-charcoal bg-background">
+    <div className="border-2 bg-background" style={{ borderColor: color }}>
       <button type="button" className="flex w-full flex-wrap items-center justify-between gap-2 p-3 text-left" onClick={() => setOpen((o) => !o)}>
-        <span className="text-sm font-bold text-charcoal">
-          Visit {index + 1} — {visitDay(v.visitedAt)}
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="px-2 py-0.5 text-[11px] font-black uppercase tracking-widest text-white" style={{ backgroundColor: color }}>
+            Visit {index + 1}
+          </span>
+          <span className="text-sm font-bold text-charcoal">{visitDay(v.visitedAt)}</span>
         </span>
         <span className="text-xs text-charcoal/60">
           {v.readings.length} reading{v.readings.length === 1 ? "" : "s"}
@@ -1024,7 +1038,7 @@ function VisitCard({ leadId, visit: v, index }: { leadId: number; visit: FloodVi
         </span>
       </button>
       {open && (
-        <div className="space-y-2 border-t-[1.5px] border-charcoal/20 p-3 text-sm text-charcoal/80">
+        <div className="space-y-2 border-t-2 p-3 text-sm text-charcoal/80" style={{ borderColor: color }}>
           {v.workDone && (
             <p className="whitespace-pre-wrap">
               <span className="font-semibold text-charcoal">Work done:</span> {v.workDone}

@@ -33,11 +33,11 @@ const STEPS: { title: string; body: string }[] = [
 const PROCESS: { title: string; body: string }[] = [
   {
     title: "Assess & stop the spread",
-    body: "We confirm the source is stopped, map how far the water has travelled, and scope the job — the written price comes before the work.",
+    body: "We confirm the source is stopped, class the water — clean, grey or contaminated, because that sets the safety rules — and map how far it's actually travelled. The written price comes before the work.",
   },
   {
     title: "Extract",
-    body: "High-powered extraction pulls the standing water out of the carpet and underlay. Most extractions run one to three hours.",
+    body: "Extraction and drying are two different jobs. Extraction is the standing water — the 99% you can see — pulled out of carpet and underlay in one to three hours, not days.",
   },
   {
     title: "Treat while it's wet",
@@ -45,17 +45,50 @@ const PROCESS: { title: string; body: string }[] = [
   },
   {
     title: "Set the dryers",
-    body: "Fans (and dehumidifiers where they're needed) are placed and left running — most jobs need two to four fans for one to three days.",
+    body: "Air movers and dehumidifiers go in as a team: the fans lift moisture off the surfaces, the dehumidifier pulls it out of the air so it can't settle back. Windows stay shut while they run.",
   },
   {
-    title: "Check it's dry",
-    body: "We come back and take moisture readings — thermal imaging picks up wet spots hiding behind skirtings and under floors that the eye can't see. Nothing moves to the next step until the numbers say it's dry.",
+    title: "Check it's dry — every visit",
+    body: "We come back and take moisture readings until the numbers say dry — the meter decides, not the look or the feel. The gear comes off the day the readings clear, so you're never billed for borrowed time.",
   },
   {
     title: "The recovery clean",
     body: "Once it's dry we steam clean the carpet that was soaked, with a final anti-microbial pass — lifting the dirty-water residue and wick-up marks and putting the pile back.",
   },
 ];
+
+// 1 Dec 2026 (Benji): the tools section — the gear we actually own and
+// bring, explained plainly. No truck-mount claims.
+const GEAR: { title: string; body: string }[] = [
+  {
+    title: "Water extraction unit",
+    body: "The suction machine that pulls standing water out of carpet, underlay and hard floors — the first and biggest job on any flood.",
+  },
+  {
+    title: "High-velocity air movers",
+    body: "The fans. They push air across wet surfaces so the moisture lets go — most jobs run two to four of them, around the clock.",
+  },
+  {
+    title: "LGR dehumidifier",
+    body: "Pulls the moisture the fans lift straight out of the air and drains it away — without it, that water just resettles into the walls.",
+  },
+  {
+    title: "Moisture survey meter",
+    body: "The Protimeter readings that decide when a room is dry. It's the number that matters, not how the carpet feels underfoot.",
+  },
+  {
+    title: "Thermal imaging camera",
+    body: "Finds water hiding where the eye can't — behind skirtings, under floors, inside wall cavities — so nothing wet gets left behind.",
+  },
+  {
+    title: "Temp & humidity meter",
+    body: "Tracks the drying conditions room by room, visit by visit — the log your insurer sees in the report.",
+  },
+];
+
+/** Step-number colours across the flood page — brand blue, then hot
+ *  orange / green / pink, cycling (1 Dec 2026, Benji). */
+const STEP_COLORS = ["#1A6FD1", "#F97316", "#16A34A", "#E91E63"];
 
 const CAUSES = [
   { value: "Burst pipe", label: "Burst pipe" },
@@ -166,13 +199,14 @@ export default function Flood() {
         {/* ============ do this right now ============ */}
         <section className="border-t-[1.5px] border-charcoal bg-background py-14 md:py-20">
           <div className="mx-auto max-w-6xl px-4 md:px-6">
-            <h2 className="font-display text-3xl font-black text-charcoal md:text-5xl">
+            <p className="text-sm font-bold uppercase tracking-widest text-[#B91C1C]">While you wait for us</p>
+            <h2 className="mt-2 font-display text-3xl font-black text-charcoal md:text-5xl">
               Do this right now.
             </h2>
             <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
               {STEPS.map((s, i) => (
                 <div key={s.title} className="border-[1.5px] border-charcoal bg-creamlight p-5">
-                  <p className="font-display text-3xl font-black text-forest">{i + 1}</p>
+                  <p className="font-display text-3xl font-black" style={{ color: STEP_COLORS[i % STEP_COLORS.length] }}>{i + 1}</p>
                   <p className="mt-2 font-bold text-charcoal">{s.title}</p>
                   <p className="mt-1 text-sm leading-relaxed text-charcoal/75">{s.body}</p>
                 </div>
@@ -204,7 +238,7 @@ export default function Flood() {
             <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
               {PROCESS.map((s, i) => (
                 <div key={s.title} className="border-[1.5px] border-charcoal bg-background p-5">
-                  <p className="font-display text-3xl font-black text-forest">{i + 1}</p>
+                  <p className="font-display text-3xl font-black" style={{ color: STEP_COLORS[i % STEP_COLORS.length] }}>{i + 1}</p>
                   <p className="mt-2 font-bold text-charcoal">{s.title}</p>
                   <p className="mt-1 text-sm leading-relaxed text-charcoal/75">{s.body}</p>
                 </div>
@@ -217,10 +251,32 @@ export default function Flood() {
           </div>
         </section>
 
+        {/* ============ the gear (1 Dec 2026, Benji: the tools we use) ============ */}
+        <section className="border-t-[1.5px] border-charcoal bg-background py-14 md:py-20">
+          <div className="mx-auto max-w-6xl px-4 md:px-6">
+            <p className="text-sm font-bold uppercase tracking-widest text-[#F97316]">The tools of the trade</p>
+            <h2 className="mt-2 font-display text-3xl font-black text-charcoal md:text-5xl">
+              The gear that dries a house.
+            </h2>
+            <p className="mt-3 max-w-2xl text-charcoal/75">
+              Drying is a measured process, not a guess — every reading, every
+              visit, logged. This is the kit that turns up at your door.
+            </p>
+            <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {GEAR.map((g, i) => (
+                <div key={g.title} className="border-[1.5px] border-charcoal bg-creamlight p-5">
+                  <p className="font-bold text-charcoal" style={{ color: STEP_COLORS[i % STEP_COLORS.length] }}>{g.title}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-charcoal/75">{g.body}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* ============ staying in the house ============ */}
         <section className="border-t-[1.5px] border-charcoal bg-creamlight py-14 md:py-20">
           <div className="mx-auto max-w-6xl px-4 md:px-6">
-            <p className="text-sm font-bold uppercase tracking-widest text-forest">While we work</p>
+            <p className="text-sm font-bold uppercase tracking-widest text-[#16A34A]">While we work</p>
             <h2 className="mt-2 font-display text-3xl font-black text-charcoal md:text-5xl">
               Can you stay in the house?
             </h2>
@@ -316,9 +372,12 @@ export default function Flood() {
               </div>
             </div>
             <p className="mt-4 max-w-2xl text-sm text-charcoal/60">
-              We dry the structure and document it. Rebuilding — plaster, carpet
-              replacement, cabinetry — is a builder's job, and the insurance
-              claim itself stays with you: we hand you the report they need.
+              Drying is billed by readings, not by habit — the fans and the
+              dehumidifier come off the day the meter says dry, so you never pay
+              for a day the gear wasn't earning. We dry the structure and
+              document it. Rebuilding — plaster, carpet replacement, cabinetry —
+              is a builder's job, and the insurance claim itself stays with you:
+              we hand you the report they need.
             </p>
           </div>
         </section>

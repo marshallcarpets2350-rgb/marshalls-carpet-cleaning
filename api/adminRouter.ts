@@ -122,6 +122,27 @@ function bookingMetaJson(input: { workOrderNumber?: string; invoiceTo?: string; 
   return Object.keys(meta).length ? JSON.stringify(meta) : null;
 }
 
+/** 1 Dec 2026 (Benji: "repeat visit travel should be auto added to the
+ *  total"): logging or deleting a visit re-prices the job straight from the
+ *  saved report — travel km + road time + on-site hours land in the total
+ *  the moment the visit saves, no report re-save needed. Skipped while an
+ *  invoice is out (the 29 Nov safety net freezes invoiced money). Returns
+ *  the new total, or null when nothing was re-priced. */
+async function repriceFloodFromVisits(leadId: number): Promise<number | null> {
+  const db = getDb();
+  const [lead] = await db.select().from(leads).where(eq(leads.id, leadId)).limit(1);
+  if (!lead || lead.invoiceSentAt) return null;
+  let parsed: Record<string, unknown> = {};
+  try { parsed = JSON.parse(lead.quoteJson); } catch { return null; }
+  const report = parsed.floodReport as FloodReportData | undefined;
+  if (!report) return null;
+  const visits = (await getFloodVisits(leadId)).map(floodVisitTravel);
+  const { lines, total } = floodReportCharges(report, report.rates ?? floodPrices(await loadBfybModel()), visits);
+  parsed.breakdown = { lines, travelFee: 0, total };
+  await db.update(leads).set({ quoteJson: JSON.stringify(parsed), total }).where(eq(leads.id, leadId));
+  return total;
+}
+
 // Saved real estates (Invoice tab). Seeds are names only — public info; Ben
 // fills the contact/phone/email on the first job and they stick from then on.
 interface AgencyEntry { id: string; name: string; contact: string; phone: string; email: string; }
@@ -1057,7 +1078,11 @@ export const adminRouter = createRouter({
           signedBy: visit.signedBy ?? "",
           signatureDataUrl: visit.signatureDataUrl ?? null,
         });
-        return { ok: true as const, count: visits.length };
+        // The new visit's travel + time lands in the job total straight
+        // away (1 Dec 2026, Benji) — null when no saved report yet or the
+        // invoice's already out (frozen).
+        const newTotal = await repriceFloodFromVisits(input.id);
+        return { ok: true as const, count: visits.length, total: newTotal };
       } catch (e) {
         throw new TRPCError({ code: "BAD_REQUEST", message: e instanceof Error ? e.message : "Couldn't save that visit" });
       }
@@ -1068,7 +1093,10 @@ export const adminRouter = createRouter({
     .mutation(async ({ input }) => {
       try {
         const visits = await removeFloodVisit(input.id, input.visitId);
-        return { ok: true as const, count: visits.length };
+        // Deleting a visit pulls its travel + time back out of the total
+        // (1 Dec 2026, Benji) — same auto-reprice as adding one.
+        const newTotal = await repriceFloodFromVisits(input.id);
+        return { ok: true as const, count: visits.length, total: newTotal };
       } catch (e) {
         throw new TRPCError({ code: "BAD_REQUEST", message: e instanceof Error ? e.message : "Couldn't remove that visit" });
       }

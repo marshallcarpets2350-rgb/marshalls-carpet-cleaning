@@ -33,10 +33,28 @@ const JOBS = [
 ];
 
 const STEPS = [
-  { n: "1", title: "Pre-treat", body: "Tile-safe solution breaks down the grease and grime sitting in the grout." },
-  { n: "2", title: "Scrub", body: "Machine agitation works the lines loose — the part a mop never reaches." },
-  { n: "3", title: "Hot extract", body: "High-pressure hot water flushes the grout and the dirty water is vacuumed straight out — not pushed into the next room." },
-  { n: "4", title: "Speed dry", body: "Air movers on the way out, so floors are back in service fast." },
+  { n: "1", title: "Inspect", body: "We check the tile type, the grout condition and the staining first — it sets the solution and the pressure, and it tells us honestly which lines will come back." },
+  { n: "2", title: "Pre-treat", body: "Tile-safe solution breaks down the grease and grime sitting in the grout — the dwell time does the heavy lifting before any machine touches the floor." },
+  { n: "3", title: "Scrub", body: "Machine agitation works the lines loose — the part a mop never reaches." },
+  { n: "4", title: "Hot extract", body: "High-pressure hot water flushes the grout and the dirty water is vacuumed straight out — not pushed into the next room. Speed-dry air movers on the way out, so floors are back in service fast." },
+];
+
+// 1 Dec 2026 (Benji, deep research into tile & grout pages): the "why a mop
+// can't fix it" and "how often" blocks — the two questions every competitor
+// page answers and ours didn't.
+const WHY_PRO = [
+  {
+    title: "Grout is a sponge",
+    body: "Grout is porous — every mop pushes dirty water into the lines and leaves it there to dry. That's why floors look worse the more they're mopped, and why the lines go dark years before the tiles wear out.",
+  },
+  {
+    title: "Scrubbing shifts film, not grime",
+    body: "A stiff brush and baking soda handles surface marks, but it can't reach what's soaked in. Machine agitation plus hot extraction pulls the embedded grime out of the line itself — that's the difference between 'looks better' and 'back to the colour it was laid'.",
+  },
+  {
+    title: "It stays cleaner, longer",
+    body: "A professional clean holds for 12–18 months with normal mopping, because the grime's actually gone rather than spread thin. Kitchens and entries — the heavy-traffic rooms — sit at the shorter end of that.",
+  },
 ];
 
 export function TileGroutPage() {
@@ -87,6 +105,24 @@ export function TileGroutPage() {
           </div>
         </section>
 
+        {/* why a mop can't fix it (1 Dec 2026 — the DIY-vs-pro question) */}
+        <section className="border-t-[1.5px] border-charcoal py-14 md:py-20">
+          <div className="mx-auto max-w-6xl px-4 md:px-6">
+            <p className="text-sm font-bold uppercase tracking-widest text-forest">Why it needs a machine</p>
+            <h2 className="mt-2 font-display text-3xl font-black text-charcoal md:text-5xl">
+              Why mopping never fixes it.
+            </h2>
+            <div className="mt-8 grid gap-5 md:grid-cols-3">
+              {WHY_PRO.map((w) => (
+                <div key={w.title} className="border-[1.5px] border-charcoal bg-background p-6">
+                  <p className="font-bold text-charcoal">{w.title}</p>
+                  <p className="mt-2 text-sm leading-relaxed text-charcoal/75">{w.body}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* how it works */}
         <section className="border-t-[1.5px] border-charcoal bg-creamlight py-14 md:py-20">
           <div className="mx-auto max-w-6xl px-4 md:px-6">
@@ -102,6 +138,46 @@ export function TileGroutPage() {
                   <p className="mt-1 text-sm leading-relaxed text-charcoal/75">{s.body}</p>
                 </div>
               ))}
+            </div>
+          </div>
+        </section>
+
+        {/* how often + upkeep (1 Dec 2026 — the maintenance question) */}
+        <section className="border-t-[1.5px] border-charcoal bg-creamlight py-14 md:py-20">
+          <div className="mx-auto max-w-6xl px-4 md:px-6">
+            <p className="text-sm font-bold uppercase tracking-widest text-forest">Keeping it that way</p>
+            <h2 className="mt-2 font-display text-3xl font-black text-charcoal md:text-5xl">
+              How often should grout be done?
+            </h2>
+            <p className="mt-3 max-w-2xl text-charcoal/75">
+              For most homes, a professional clean every year or two is plenty —
+              with the right habits in between, each clean lasts longer.
+            </p>
+            <div className="mt-8 grid gap-5 md:grid-cols-3">
+              <div className="border-[1.5px] border-charcoal bg-background p-5">
+                <p className="font-bold text-charcoal">Every 12–18 months</p>
+                <p className="mt-1 text-sm leading-relaxed text-charcoal/75">
+                  The rhythm that keeps kitchens, entries and bathrooms looking
+                  right. Light-use rooms stretch further; busy family kitchens
+                  sit at the yearly end.
+                </p>
+              </div>
+              <div className="border-[1.5px] border-charcoal bg-background p-5">
+                <p className="font-bold text-charcoal">Mop with clean water</p>
+                <p className="mt-1 text-sm leading-relaxed text-charcoal/75">
+                  Between visits: fresh water, a well-rung mop, and change the
+                  bucket when it clouds. Reusing dirty mop water is how grout
+                  went dark in the first place.
+                </p>
+              </div>
+              <div className="border-[1.5px] border-charcoal bg-background p-5">
+                <p className="font-bold text-charcoal">Catch spills early</p>
+                <p className="mt-1 text-sm leading-relaxed text-charcoal/75">
+                  Wipe spills before they soak in — grout takes colour from
+                  whatever sits on it. Five seconds now beats a stain that
+                  needs the machine later.
+                </p>
+              </div>
             </div>
           </div>
         </section>
