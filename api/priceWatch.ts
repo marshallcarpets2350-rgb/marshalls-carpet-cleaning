@@ -21,13 +21,11 @@ import {
   BFYB_UNDERCUT_MIN_PERCENT,
   BFYB_UNDERCUT_TAPER_FROM,
   bfybUndercutPercent,
-  FLOOD_UNDERCUT_PERCENT,
   ELECTRO_MODEL,
   ELECTRO_VERIFY_MAX_AGE_MS,
   RATES,
   carpetStandardForArea,
   computeQuote,
-  floodPrices,
   type BfybModel,
   type ElectroModel,
   type QuoteInput,
@@ -100,7 +98,8 @@ export interface PriceWatchMargin {
   theirs: number;
   /** Our price as a % of theirs — must stay under 100 - (undercut ?? BFYB_UNDERCUT_PERCENT). */
   pctOfTheirs: number;
-  /** Rows priced off a different promise (flood runs its own undercut). */
+  /** Rows priced off a different promise (legacy — flood ran its own
+   *  undercut until 1 Dec 2026, when the owner decoupled flood pricing). */
   undercut?: number;
 }
 
@@ -202,9 +201,10 @@ export function buildLiveModel(cfg: any): { model: BfybModel; problems: string[]
       extractionOne: Number(exMatch[1]),
       extractionTwo: Number(exMatch[2]),
     };
-  } else {
-    problems.push("flood rates missing or quote-note format changed");
   }
+  // 1 Dec 2026: missing flood rates is NOT a problem any more (flood no
+  // longer prices off their model) — a carpet update must never be refused
+  // over flood data.
   const towns: Record<string, number> = {};
   for (const t of cfg?.towns ?? []) {
     towns[String(t.name).toLowerCase()] = Number(t.travel);
@@ -244,8 +244,10 @@ export function validateLiveModel(m: BfybModel): string[] {
   for (const [town, fee] of Object.entries(m.travelByTown)) {
     inRange(`travel ${town}`, fee, 0, 600);
   }
-  if (!m.flood) bad.push("flood rates missing");
-  else {
+  // Flood rates are optional since 1 Dec 2026 (owner call: flood no longer
+  // prices off BFYB) — missing flood data must never refuse a CARPET model
+  // update; when present it's still sanity-checked as intel.
+  if (m.flood) {
     inRange("flood inspection", m.flood.inspection, 50, 600);
     inRange("flood extraction (one tech)", m.flood.extractionOne, 100, 1200);
     inRange("flood extraction (two techs)", m.flood.extractionTwo, 100, 1800);
@@ -390,22 +392,9 @@ export async function runPriceWatch(): Promise<PriceWatchReport> {
     expect("Upholstery per seat", upholstery.from, currentModel.loungePerSeat);
   }
 
-  // Flood rates — the published inspection price and the extraction figures
-  // in their quote note.
-  {
-    const floodInspection = cfg.services.find((s: any) => s.id === "flood-inspection");
-    const floodQuote = cfg.services.find((s: any) => s.id === "flood");
-    const exMatch = String(floodQuote?.quoteNote ?? "").match(
-      /\$(\d+)\s*for one technician,\s*\$(\d+)\s*for two/i,
-    );
-    if (!floodInspection || !exMatch) {
-      drifts.push("Flood rates not found in their config (or quote-note format changed)");
-    } else if (currentModel.flood) {
-      expect("Flood inspection", Number(floodInspection.price), currentModel.flood.inspection);
-      expect("Flood extraction (one tech)", Number(exMatch[1]), currentModel.flood.extractionOne);
-      expect("Flood extraction (two techs)", Number(exMatch[2]), currentModel.flood.extractionTwo);
-    }
-  }
+  // 1 Dec 2026 (owner call): flood drift lines REMOVED — we no longer price
+  // flood off their rates, so their flood moves aren't flagged in the report
+  // or the email. The rates are still scraped into the model below as intel.
 
   for (const t of cfg.towns ?? []) {
     const key = String(t.name).toLowerCase();
@@ -546,37 +535,10 @@ export async function runPriceWatch(): Promise<PriceWatchReport> {
         pctOfTheirs: Math.round(((3 * RATES.lounge.perSeat.light) / (3 * upholstery.from)) * 100),
       });
     }
-    // Flood: our rates run FLOOD_UNDERCUT_PERCENT under their published ones,
-    // and our hourly labour must land under their "starts at" extraction
-    // callouts on a typical 2-hour extraction — verify all of it held.
-    if (effectiveModel.flood) {
-      const ours = floodPrices(effectiveModel);
-      const row = (label: string, our: number, their: number): PriceWatchMargin => ({
-        label,
-        ours: our,
-        oursList: our,
-        theirs: their,
-        pctOfTheirs: Math.round((our / their) * 100),
-        undercut: FLOOD_UNDERCUT_PERCENT,
-      });
-      margins.push(row("Flood inspection", ours.inspection, effectiveModel.flood.inspection));
-      margins.push(
-        row(
-          "Flood extraction, typical 2h (one tech)",
-          2 * ours.labourPerHour,
-          effectiveModel.flood.extractionOne,
-        ),
-      );
-      margins.push(
-        row(
-          "Flood extraction, typical 2h (two techs)",
-          2 * 2 * ours.labourPerHour,
-          effectiveModel.flood.extractionTwo,
-        ),
-      );
-      if (!fanWatchPaused)
-        margins.push(row("Drying fan per day", ours.fanPerDay, effectiveModel.extras.fanPerDay));
-    }
+    // 1 Dec 2026 (owner call, Benji): NO flood margin rows — flood jobs are
+    // priced on our own flat rates now, so there is no under-BFYB promise to
+    // verify on flood work. Their flood rates are still captured into the
+    // model above as intel, nothing more.
   }
 
   // --- 2b. Strict variation sweep: every room-count × clean-level combo,

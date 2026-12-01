@@ -345,10 +345,14 @@ export const ELECTRO_MODEL: ElectroModel = {
 export const ELECTRO_VERIFY_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
-// Flood & water damage — published prices, 15% under BFYB's published flood
-// rates ($182 inspection, extraction from $289/$409 — read off their booking
-// config). The daily price watch re-reads theirs; floodPrices() follows their
-// moves automatically. These constants are the fallbacks (verified 3 Nov 2026).
+// Flood & water damage — published prices. 1 Dec 2026 (owner call, Benji:
+// "stop the price watch on flood jobs — ours don't have to be 15% under BFYB
+// on flood jobs"): flood rates are now OUR OWN flat numbers below — nothing
+// on a flood quote keys off BFYB's live prices any more, and the price watch
+// no longer verifies a flood undercut (their flood rates are still scraped
+// into the model as intel only). Before this, inspection + antimicrobial
+// tracked 15% under their live rates and the constants were the fallbacks
+// (verified 3 Nov 2026).
 //
 // 12 Nov 2026: BFYB's flood PAGE (not the machine-readable config, so these
 // stay flat — verified from their site 12 Nov) also publishes labour bands
@@ -406,33 +410,15 @@ export const FLOOD_RATES = {
   reextractPerVisit: 150,
 };
 
-/** Our flood prices: inspection and antimicrobial track 15% under BFYB's
- *  CURRENT published rates when the daily watch has a live model; fan hire
- *  is FLAT local-priced since 27 Nov 2026 (owner call: $45, $1 under Hubbed
- *  Hire Armidale's $46 — BFYB don't hire fans locally, and the old 15%-under
- *  figure sat below our own hire cost). The rest are flat (their
- *  labour/travel/admin/report rates live on their flood page, not in the
- *  config the watch reads). Falls back to the verified constants. */
-export function floodPrices(model?: Pick<BfybModel, "flood" | "extras"> | null) {
-  const under = (n: number) => Math.floor(n * (1 - FLOOD_UNDERCUT_PERCENT / 100));
-  return {
-    inspection: model?.flood ? under(model.flood.inspection) : FLOOD_RATES.inspection,
-    extractionCallout: FLOOD_RATES.extractionCallout,
-    labourPerHour: FLOOD_RATES.labourPerHour,
-    labourAfterHours: FLOOD_RATES.labourAfterHours,
-    labourSaturday: FLOOD_RATES.labourSaturday,
-    labourSunday: FLOOD_RATES.labourSunday,
-    fanPerDay: FLOOD_RATES.fanPerDay,
-    dehumidifierPerDay: FLOOD_RATES.dehumidifierPerDay,
-    travelPerKm: FLOOD_RATES.travelPerKm,
-    travelTechPerHour: FLOOD_RATES.travelTechPerHour,
-    adminFee: FLOOD_RATES.adminFee,
-    reportFee: FLOOD_RATES.reportFee,
-    returnCleanPerM2: FLOOD_RATES.returnCleanPerM2,
-    antimicroPerArea: model?.extras?.antimicro ? under(model.extras.antimicro) : FLOOD_RATES.antimicroPerArea,
-    visitMinimum: FLOOD_RATES.visitMinimum,
-    reextractPerVisit: FLOOD_RATES.reextractPerVisit,
-  };
+/** Our flood prices — flat owner-set rates, always. 1 Dec 2026 (owner call):
+ *  NO LONGER tracks BFYB's live model 15% under (inspection + antimicrobial
+ *  used to); flood work is priced to be profitable on its own, not to win a
+ *  comparison. The model argument stays in the signature so callers don't
+ *  change — it is ignored. Fan hire has been FLAT local-priced since 27 Nov
+ *  2026 ($45, $1 under Hubbed Hire Armidale's $46 — BFYB don't hire fans
+ *  locally). */
+export function floodPrices(_model?: Pick<BfybModel, "flood" | "extras"> | null) {
+  return { ...FLOOD_RATES };
 }
 
 // ---------------------------------------------------------------------------
