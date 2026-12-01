@@ -4,7 +4,7 @@ import { adminProcedure, verifyAdminPassword, setAdminPassword } from "./adminAu
 import { publicQuery } from "./middleware";
 import { getDb } from "./queries/connection";
 import { subscribers, leads, campaigns, discountCodes, availabilityBlocks } from "@db/schema";
-import { eq, ne, and, desc, count, gte, isNull, isNotNull, sql } from "drizzle-orm";
+import { eq, ne, and, desc, count, gte, isNotNull, sql } from "drizzle-orm";
 import { TIME_SLOTS, SLOT_START_MINUTES, HOME_BASE, driveMinutesFor, driveBetween, serviceSummary, serviceParts, serviceKinds, conditionLine, floodPrices, floodReportCharges, computeQuote, travelFeeForTown, estimateJobMinutes, slotsNeededFor, type QuoteInput, type ServiceKind } from "@contracts/rates";
 import { bookableDates, slotAllowedNow, canStart } from "@contracts/calendar";
 import { quoteInputSchema, calendarLoad } from "./publicRouter";
@@ -213,10 +213,18 @@ export const adminRouter = createRouter({
     // booked jobs and mid-run rug jobs included — so it read like a pile of
     // fresh quotes. Split it: genuine new enquiries (nothing booked yet) vs
     // booked jobs still to come.
+    // Note: web enquiries that skip the date step keep a booking_json with
+    // preferredDate:null — they count as new enquiries, not booked jobs
+    // (JSON_TYPE guards the JSON-null vs SQL-null trap).
     const [newEnquiries] = await db
       .select({ n: count() })
       .from(leads)
-      .where(and(eq(leads.status, "new"), isNull(leads.bookingJson)));
+      .where(
+        and(
+          eq(leads.status, "new"),
+          sql`(${leads.bookingJson} IS NULL OR JSON_TYPE(JSON_EXTRACT(${leads.bookingJson}, '$.preferredDate')) != 'STRING')`,
+        ),
+      );
     const todayIso = new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Sydney" });
     const [bookedUpcoming] = await db
       .select({ n: count() })
@@ -225,6 +233,7 @@ export const adminRouter = createRouter({
         and(
           isNotNull(leads.bookingJson),
           ne(leads.status, "completed"),
+          sql`JSON_TYPE(JSON_EXTRACT(${leads.bookingJson}, '$.preferredDate')) = 'STRING'`,
           sql`JSON_UNQUOTE(JSON_EXTRACT(${leads.bookingJson}, '$.preferredDate')) >= ${todayIso}`,
         ),
       );
