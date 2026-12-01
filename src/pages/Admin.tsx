@@ -126,6 +126,78 @@ function OwingBadge() {
   );
 }
 
+// Month-by-month tracker (1 Dec 2026, Benji: "an internal tracker that tracks
+// which months are our best for leads bookings etc") — leads in, jobs done and
+// $ banked per calendar month, with a ★ on the best month so far, so the busy
+// and quiet seasons are visible at a glance. Module-level with its own
+// subscription — see the OwingBadge note.
+function MonthlyTracker() {
+  const q = trpc.admin.monthlyStats.useQuery();
+  if (q.isPending) return <p className="mt-8 text-charcoal/70">Loading months…</p>;
+  if (q.isError || !q.data) return null;
+  const months = q.data.months;
+  if (months.length === 0) return null;
+  const bestLeads = Math.max(...months.map((m) => m.leadsIn));
+  const bestJobs = Math.max(...months.map((m) => m.jobsDone));
+  const bestBanked = Math.max(...months.map((m) => m.banked));
+  const star = " ★";
+  return (
+    <div className="mt-8 border-[1.5px] border-charcoal bg-background">
+      <div className="border-b-[1.5px] border-charcoal p-5">
+        <h2 className="font-display text-xl font-black text-charcoal">Which months are best</h2>
+        <p className="mt-1 text-sm text-charcoal/70">
+          Leads in = enquiries that arrived · Jobs done = ticked off · Banked = payments
+          received that month. ★ marks your best month so far.
+        </p>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b-[1.5px] border-charcoal bg-creamlight text-xs font-black uppercase tracking-wide text-charcoal/70">
+              <th className="px-5 py-3">Month</th>
+              <th className="px-3 py-3 text-right">Leads in</th>
+              <th className="px-3 py-3 text-right">Jobs done</th>
+              <th className="px-3 py-3 text-right">$ banked</th>
+              <th className="px-5 py-3 text-right">Avg job</th>
+            </tr>
+          </thead>
+          <tbody>
+            {months.map((m) => {
+              const isCurrent = m.key === q.data.nowKey;
+              return (
+                <tr key={m.key} className="border-b border-charcoal/10 last:border-0">
+                  <td className="px-5 py-3 font-bold text-charcoal">
+                    {m.label}
+                    {isCurrent && <span className="ml-1 text-xs font-semibold text-charcoal/50">(so far)</span>}
+                  </td>
+                  <td className="px-3 py-3 text-right font-semibold text-charcoal">
+                    {m.leadsIn}
+                    {bestLeads > 0 && m.leadsIn === bestLeads && <span className="text-amber-500">{star}</span>}
+                  </td>
+                  <td className="px-3 py-3 text-right font-semibold text-charcoal">
+                    {m.jobsDone}
+                    {m.rugsDone > 0 && (
+                      <span className="text-xs font-normal text-charcoal/50"> ({m.rugsDone} rug{m.rugsDone === 1 ? "" : "s"})</span>
+                    )}
+                    {bestJobs > 0 && m.jobsDone === bestJobs && <span className="text-amber-500">{star}</span>}
+                  </td>
+                  <td className="px-3 py-3 text-right font-semibold text-forest">
+                    ${m.banked.toLocaleString()}
+                    {bestBanked > 0 && m.banked === bestBanked && <span className="text-amber-500">{star}</span>}
+                  </td>
+                  <td className="px-5 py-3 text-right text-charcoal/70">
+                    {m.paidJobs > 0 ? `$${Math.round(m.banked / m.paidJobs).toLocaleString()}` : "—"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 // Quote / Invoice picker above the admin wizard (16 Nov 2026, Ben): real-estate
 // work-order jobs are done first and invoiced after — "Invoice" mode prices the
 // job in the same wizard and emails the invoice straight out. Module-level on
@@ -1139,6 +1211,8 @@ export default function Admin() {
             </button>
           ))}
         </div>
+
+        <MonthlyTracker />
 
         {!d.smtpConfigured && (
           <div className="mt-6 border-[1.5px] border-charcoal bg-cream p-5">

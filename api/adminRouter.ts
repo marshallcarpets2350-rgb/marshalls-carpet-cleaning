@@ -256,6 +256,101 @@ export const adminRouter = createRouter({
     };
   }),
 
+  // 1 Dec 2026 (Benji: "an internal tracker that tracks which months are our
+  // best for leads bookings etc"): per-calendar-month business numbers so the
+  // busy and quiet seasons are visible at a glance. Bucketed in JS on Sydney
+  // time — the row count is small and UTC bucketing would mislabel jobs that
+  // land within ~11 hours of a month boundary.
+  monthlyStats: adminProcedure.query(async () => {
+    const db = getDb();
+    const rows = await db
+      .select({
+        id: leads.id,
+        createdAt: leads.createdAt,
+        finishedAt: leads.finishedAt,
+        paidOfflineAt: leads.paidOfflineAt,
+        receiptSentAt: leads.receiptSentAt,
+        total: leads.total,
+        bookingJson: leads.bookingJson,
+      })
+      .from(leads);
+
+    const fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Australia/Sydney",
+      year: "numeric",
+      month: "2-digit",
+    });
+    const mkey = (d: Date | null | undefined): string | null => (d ? fmt.format(d) : null);
+
+    type Bucket = {
+      key: string;
+      leadsIn: number;
+      jobsDone: number;
+      rugsDone: number;
+      banked: number;
+      paidJobs: number;
+    };
+    const buckets = new Map<string, Bucket>();
+    const bucket = (key: string): Bucket => {
+      let b = buckets.get(key);
+      if (!b) {
+        b = { key, leadsIn: 0, jobsDone: 0, rugsDone: 0, banked: 0, paidJobs: 0 };
+        buckets.set(key, b);
+      }
+      return b;
+    };
+
+    let earliest: string | null = null;
+    for (const r of rows) {
+      const ck = mkey(r.createdAt);
+      if (ck) {
+        bucket(ck).leadsIn += 1;
+        if (!earliest || ck < earliest) earliest = ck;
+      }
+      const fk = mkey(r.finishedAt);
+      if (fk) {
+        const b = bucket(fk);
+        b.jobsDone += 1;
+        try {
+          const bj = JSON.parse(r.bookingJson ?? "{}");
+          if (bj?.rugPickup === true) b.rugsDone += 1;
+        } catch { /* ignore */ }
+      }
+      // Money in the bank: offline mark date wins, else the receipt send date
+      // (online card payments stamp it at verifyPayment).
+      const pk = mkey(r.paidOfflineAt ?? r.receiptSentAt);
+      if (pk) {
+        const b = bucket(pk);
+        b.banked += r.total;
+        b.paidJobs += 1;
+      }
+    }
+
+    // Fill every month from the first lead to now so quiet months show as 0.
+    const nowKey = fmt.format(new Date());
+    const months: Bucket[] = [];
+    if (earliest) {
+      let [y, m] = earliest.split("-").map(Number);
+      const [ny, nm] = nowKey.split("-").map(Number);
+      while (y < ny || (y === ny && m <= nm)) {
+        const key = `${y}-${String(m).padStart(2, "0")}`;
+        months.push(bucket(key));
+        m += 1;
+        if (m > 12) { m = 1; y += 1; }
+      }
+    }
+
+    const label = (key: string): string => {
+      const [y, m] = key.split("-").map(Number);
+      return new Date(y, m - 1, 1).toLocaleDateString("en-AU", { month: "short", year: "numeric" });
+    };
+
+    return {
+      nowKey,
+      months: months.map((b) => ({ ...b, banked: Math.round(b.banked), label: label(b.key) })).reverse(),
+    };
+  }),
+
   // --- BFYB price watch ---
   priceWatch: adminProcedure.query(async () => {
     return getPriceWatchReport();
