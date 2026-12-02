@@ -61,9 +61,11 @@ export async function sendMail(
   attachments?: MailAttachment[],
   html?: string,
 ): Promise<void> {
-  // Replies always route to the real inbox — the sending address may be a
-  // send-only one (e.g. bookings@ when sending via a transactional provider).
-  const message = { from: config.from, replyTo: BUSINESS.email, to, subject, text, attachments, html };
+  // Reply-To matches the From domain (bookings@marshallscarpetcleaning.com.au),
+  // which Cloudflare Email Routing forwards to the real Gmail inbox. Replying
+  // still lands in the inbox, and spam filters no longer see a forged
+  // freemail Reply-To (FREEMAIL_FORGED_REPLYTO).
+  const message = { from: config.from, replyTo: config.from, to, subject, text, attachments, html };
   try {
     await makeTransport(config, config.port).sendMail(message);
   } catch (err) {
