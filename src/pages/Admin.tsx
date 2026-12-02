@@ -3572,7 +3572,7 @@ export default function Admin() {
                 ? floodWhatOf(r.quoteJson)
                 : (quote?.breakdown?.lines ?? []).map((l) => l.label).join(", ");
               return (
-                <li key={r.id} className={floodStamp ? "border-[2.5px] border-[#DC2626] bg-[#FEF2F2]" : "border-[1.5px] border-charcoal bg-background"}>
+                <li key={r.id} className={floodStamp ? "border-[3px] border-[#DC2626] bg-[#FEF2F2]" : "border-[3px] border-forest bg-background"}>
                   <button
                     type="button"
                     className="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-left hover:bg-mintlight/50"
