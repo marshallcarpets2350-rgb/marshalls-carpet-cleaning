@@ -3157,6 +3157,10 @@ export default function Admin() {
   function AwaitingPayment() {
     const leads = trpc.admin.listLeads.useQuery();
     const [msgNote, setMsgNote] = useState<Record<number, string>>({});
+    // Big "SENT ✓" flash per row after a resend, with the exact time it went
+    // (2 Dec 2026, owner: "when u resend the invoice it comes up with a big
+    // sent … time stamped on when it was last invoiced").
+    const [sentFlash, setSentFlash] = useState<Record<number, Date>>({});
     const [doneNote, setDoneNote] = useState("");
     const todayIso = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
 
@@ -3176,10 +3180,11 @@ export default function Admin() {
     });
     const sendInv = trpc.admin.sendInvoice.useMutation({
       onSuccess: (r, v) => {
+        if (r.invoice.sent) setSentFlash((m) => ({ ...m, [v.id]: new Date() }));
         setMsgNote((m) => ({
           ...m,
           [v.id]: r.invoice.sent
-            ? `Invoice sent${r.invoice.payUrl ? " with a fresh card pay link" : " (PayID/bank details — no card link)"}`
+            ? ""
             : r.invoice.alreadyPaid
               ? "Already paid — no invoice needed"
               : `Couldn't send — ${r.invoice.detail || "check Settings"}`,
@@ -3295,7 +3300,7 @@ export default function Admin() {
                         ? `Chose pay-now but the card hasn't gone through — chase ${money(r.total)} or mark paid if they've settled another way.`
                         : `Watch for ${money(r.total)} — reference ${ref}.`;
               return (
-                <li key={r.id} className={`p-4 ${overdue ? "border-[1.5px] border-[#B91C1C] bg-background" : floodStamp ? "border-[2.5px] border-[#DC2626] bg-[#FEF2F2]" : "border-[1.5px] border-charcoal bg-background"}`}>
+                <li key={r.id} className={`p-4 ${overdue ? "border-[3px] border-[#B91C1C] bg-background" : floodStamp ? "border-[3px] border-[#DC2626] bg-[#FEF2F2]" : "border-[3px] border-forest bg-background"}`}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <span>
                       <span className="font-bold text-charcoal">
@@ -3352,7 +3357,7 @@ export default function Admin() {
                   <p className="mt-1 text-sm text-charcoal/80">
                     <WorkOrderEditor id={r.id} number={booking?.workOrderNumber} doc={booking?.workOrderDoc} />
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       className="btn-pill-dark !px-5 !py-2 text-sm"
@@ -3361,17 +3366,45 @@ export default function Admin() {
                     >
                       Payment received — mark paid
                     </button>
-                    <button
-                      type="button"
-                      className="btn-pill !px-5 !py-2 text-sm"
-                      disabled={sendInv.isPending}
-                      onClick={() => sendInv.mutate({ id: r.id, force: true })}
-                    >
-                      {r.invoiceSentAt ? "Resend invoice (fresh card link)" : "Send invoice"}
-                    </button>
+                    <span className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        className="btn-pill !px-5 !py-2 text-sm"
+                        disabled={sendInv.isPending}
+                        onClick={() => sendInv.mutate({ id: r.id, force: true })}
+                      >
+                        {sendInv.isPending ? "Sending…" : r.invoiceSentAt ? "Resend invoice (fresh card link)" : "Send invoice"}
+                      </button>
+                      {r.invoiceSentAt && (
+                        <span className="text-xs font-semibold text-charcoal/60">
+                          Last sent{" "}
+                          {new Date(r.invoiceSentAt).toLocaleString("en-AU", {
+                            day: "numeric",
+                            month: "short",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      )}
+                    </span>
                   </div>
+                  {sentFlash[r.id] && (
+                    <p
+                      className="mt-3 border-[2.5px] border-forest bg-mintlight px-4 py-3 text-center font-display text-xl font-black uppercase tracking-wide text-forest"
+                      role="status"
+                    >
+                      ✓ Invoice sent —{" "}
+                      {sentFlash[r.id].toLocaleString("en-AU", {
+                        weekday: "short",
+                        day: "numeric",
+                        month: "short",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                    </p>
+                  )}
                   {msgNote[r.id] && (
-                    <p className="mt-2 text-sm font-semibold text-forest">{msgNote[r.id]}</p>
+                    <p className="mt-2 text-sm font-semibold text-destructive">{msgNote[r.id]}</p>
                   )}
                 </li>
               );

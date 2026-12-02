@@ -37,6 +37,16 @@ export const RATES = {
     ] as { upTo: number; perM2: number }[],
     perM2: { light: 3.99, medium: 4.39, heavy: 7.38 } as Record<Dirtiness, number>, // display only
     multiplier: { light: 1, medium: 1.1, heavy: 1.85 } as Record<Dirtiness, number>,
+    // 2 Dec 2026 (owner call — "we aren't making enough on stairs; we should
+    // be 15% under their total"): stairs now price PER FLIGHT of up to 16
+    // steps, mirroring BFYB's own $78/flight shape at 15% under (78 × 0.85 =
+    // 66.30 → $66). Per-step billing at the carpet rate left 17–31-step jobs
+    // up to 57% under them (17 steps = 2 of their flights = $156, ours was
+    // $68). Their per-flight shape means a flat per-step rate can't sit 15%
+    // under at every count — mirroring the flight can. Scales with the
+    // clean-level multiplier (deep 66×1.1 = $72.60 vs their 78×1.3 = $101.40
+    // — still 28% under).
+    stairsPerFlight: 66,
   },
   minimumCharge: 150, // BFYB's minimum callout is $289 (trialled $175 briefly on 18 Nov 2026, owner reverted same day — keep $150)
   lounge: {
@@ -241,7 +251,9 @@ export const BFYB_MODEL: BfybModel = {
  *  job maps to their rate card. Used by the comparison panel. */
 export function bfybComparableTotal(q: QuoteInput, model: BfybModel = BFYB_MODEL): number | null {
   let carpet = 0;
-  if (q.carpetAreaM2 > 0) {
+  // Stairs count as carpet work even with no m² (per-flight pricing on both
+  // sides since 2 Dec 2026).
+  if (q.carpetAreaM2 > 0 || stairStepsOf(q) > 0) {
     const roomSum = q.roomCounts
       ? Object.entries(q.roomCounts).reduce(
           (s, [k, n]) =>
@@ -299,7 +311,8 @@ export function comparableSubtotal(
   rates: Rates = DEFAULT_RATES,
   includeExtras = true,
 ): number {
-  let ours = carpetSubtotal;
+  // Stairs price like-for-like with their per-flight rate (2 Dec 2026).
+  let ours = carpetSubtotal + stairsChargeFor(stairStepsOf(q), rates, q.carpetDirtiness);
   for (const l of q.lounges) {
     if (l.seats <= 0) continue;
     ours += Math.round(
@@ -692,6 +705,8 @@ export interface Rates {
     tiers: { upTo: number; perM2: number }[];
     perM2: Record<Dirtiness, number>;
     multiplier: Record<Dirtiness, number>;
+    /** Per flight of up to 16 steps, before the clean-level multiplier. */
+    stairsPerFlight: number;
   };
   minimumCharge: number;
   lounge: { perSeat: Record<Dirtiness, number>; reclinerPerSeat: number };
@@ -724,6 +739,7 @@ export interface RateOverrides {
   minimumCharge?: number;
   carpetTiers?: { upTo: number | null; perM2: number }[];
   carpetMultiplier?: Partial<Record<Dirtiness, number>>;
+  stairsPerFlight?: number;
   loungePerSeat?: Partial<Record<Dirtiness, number>>;
   reclinerPerSeat?: number;
   mattressBase?: Partial<Record<MattressSize, number>>;
@@ -749,6 +765,7 @@ export const DEFAULT_RATES: Rates = {
     tiers: RATES.carpet.tiers.map((t) => ({ upTo: t.upTo, perM2: t.perM2 })),
     perM2: { ...RATES.carpet.perM2 },
     multiplier: { ...RATES.carpet.multiplier },
+    stairsPerFlight: RATES.carpet.stairsPerFlight,
   },
   minimumCharge: RATES.minimumCharge,
   lounge: {
@@ -785,6 +802,7 @@ export function resolveRates(o?: RateOverrides | null): Rates {
         : d.carpet.tiers,
       perM2: d.carpet.perM2,
       multiplier: { ...d.carpet.multiplier, ...o.carpetMultiplier },
+      stairsPerFlight: o.stairsPerFlight ?? d.carpet.stairsPerFlight,
     },
     minimumCharge: o.minimumCharge ?? d.minimumCharge,
     lounge: {
@@ -1193,6 +1211,26 @@ export function carpetStandardForArea(areaM2: number, rates: Rates = DEFAULT_RAT
   return total;
 }
 
+/** Steps a quote carries (rooms mode only — area mode has no stairs). */
+export function stairStepsOf(q: Pick<QuoteInput, "roomCounts">): number {
+  return Math.min(40, Math.max(0, Math.round(q.roomCounts?.stairs ?? 0)));
+}
+
+/** Our stairs price: per flight of up to 16 steps — BFYB's own shape at 15%
+ *  under ($66 vs their $78), scaled by the clean-level multiplier (2 Dec
+ *  2026, owner call). Steps no longer bill as m² — that priced a 17-step job
+ *  at $68 against their $156. */
+export function stairsChargeFor(
+  steps: number,
+  rates: Rates = DEFAULT_RATES,
+  dirtiness: Dirtiness = "light",
+): number {
+  if (steps <= 0) return 0;
+  return round(
+    Math.ceil(steps / 16) * rates.carpet.stairsPerFlight * rates.carpet.multiplier[dirtiness],
+  );
+}
+
 /** Our stain-treatment charge from the customer's stain answers: toughest
  *  type full price, each extra type half. Restoration Clean includes it. */
 export function stainTreatmentFee(
@@ -1225,6 +1263,18 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
       label: "Carpet cleaning",
       detail,
       amount: carpetSubtotal,
+    });
+  }
+
+  // Stairs — their own line, priced per flight of ≤16 steps (2 Dec 2026).
+  const stairSteps = stairStepsOf(input);
+  if (stairSteps > 0) {
+    const flights = Math.ceil(stairSteps / 16);
+    const perFlight = round(rates.carpet.stairsPerFlight * mult);
+    lines.push({
+      label: "Stairs",
+      detail: `${stairSteps} carpeted step${stairSteps > 1 ? "s" : ""} — ${flights} flight${flights > 1 ? "s" : ""} × $${perFlight}${mult !== 1 ? ` (${({ light: "standard", medium: "deep", heavy: "restoration" } as const)[input.carpetDirtiness]} clean)` : ""}`,
+      amount: stairsChargeFor(stairSteps, rates, input.carpetDirtiness),
     });
   }
 
@@ -1402,6 +1452,7 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
   // doesn't carry the minimum.
   const onsiteWork =
     input.carpetAreaM2 > 0 ||
+    stairSteps > 0 ||
     input.lounges.some((l) => l.seats > 0) ||
     input.mattresses.some((m) => m.qty > 0);
 

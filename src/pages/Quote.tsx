@@ -283,17 +283,22 @@ export default function Quote({
     if (mode === "area") return Math.max(0, Number(areaInput) || 0);
     return ROOMS.reduce((s, r) => s + (roomCounts[r.key] ?? 0) * r.m2, 0);
   }, [mode, roomCounts, areaInput]);
+  // Stairs carry no m² (priced per flight by the engine since 2 Dec 2026) —
+  // but a stairs-only job still counts as carpet work for the condition
+  // step, level pricing and the review page.
+  const stairSteps = mode === "rooms" ? (roomCounts.stairs ?? 0) : 0;
+  const hasCarpetWork = carpetAreaM2 > 0 || stairSteps > 0;
 
   // Plain-English list of what was counted — shown on the review page.
   const roomsSummary = useMemo(() => {
     const carpetBit =
-      carpetAreaM2 === 0
+      !hasCarpetWork
         ? ""
         : mode === "area"
           ? `${carpetAreaM2} m² of carpet (area entered directly)`
           : `${ROOMS.filter((r) => (roomCounts[r.key] ?? 0) > 0)
               .map((r) => `${roomCounts[r.key]}× ${r.label.toLowerCase()}`)
-              .join(", ")} — ${carpetAreaM2} m² all up`;
+              .join(", ")}${carpetAreaM2 > 0 ? ` — ${carpetAreaM2} m² all up` : ""}`;
     const softBits = [
       ...csLounges
         .filter((l) => l.seats > 0)
@@ -307,7 +312,7 @@ export default function Quote({
         .map((m) => `${m.qty}× ${m.size} mattress — same visit`),
     ];
     return [carpetBit, ...softBits].filter(Boolean).join("; ");
-  }, [mode, roomCounts, carpetAreaM2, csLounges, csMattresses]);
+  }, [mode, roomCounts, carpetAreaM2, hasCarpetWork, csLounges, csMattresses]);
 
   // Rooms the pre-vacuum would cover — actual rooms, or a fair guess from m².
   const totalRooms = useMemo(() => {
@@ -355,13 +360,13 @@ export default function Quote({
   // were picked — every price on the page is the pay-this number, never a
   // pre-discount figure.
   const levelTotals = useMemo(() => {
-    if (carpetAreaM2 === 0) return null;
+    if (!hasCarpetWork) return null;
     const t = {} as Record<Dirtiness, number>;
     for (const d of ["light", "medium", "heavy"] as Dirtiness[]) {
       t[d] = computeQuote({ ...quoteInput, carpetDirtiness: d }, rates, bfybModel).total;
     }
     return t;
-  }, [carpetAreaM2, quoteInput, rates, bfybModel]);
+  }, [hasCarpetWork, quoteInput, rates, bfybModel]);
   const jobMinutes = useMemo(() => estimateJobMinutes(quoteInput), [quoteInput]);
   // Electrodry only joins the panel when the daily watch has verified their
   // specials within the freshness window — otherwise we're not certain and
@@ -419,7 +424,7 @@ export default function Quote({
   const coreValid = [
     contactOk && travel !== null && (!adminAgency || agency.trim().length > 0),
     (purpose !== null || adminMode) && !breakdown.isEmpty,
-    carpetAreaM2 === 0 || conditionComplete(condition) || adminMode,
+    !hasCarpetWork || conditionComplete(condition) || adminMode,
     true,
     true, // soft furnishings are optional — nothing to validate
     (whenValid && planValid) || adminMode,
@@ -749,7 +754,7 @@ export default function Quote({
                       <StepCarpet
                         condition={condition} setCondition={setCondition}
                         dirtiness={carpetDirtiness} setDirtiness={setCarpetDirtiness}
-                        areaM2={carpetAreaM2}
+                        areaM2={hasCarpetWork ? Math.max(carpetAreaM2, 1) : 0}
                         levelTotals={levelTotals}
                       />
                     </section>
@@ -883,7 +888,7 @@ export default function Quote({
                   date={whenFlexible ? null : whenDate} slot={whenFlexible ? null : whenSlot}
                   plan={plan}
                   secondVisit={plan === "two" ? { date: secondDate, slot: secondSlot } : null}
-                  rugsOnly={false} hasCarpet={carpetAreaM2 > 0} jobMinutes={jobMinutes}
+                  rugsOnly={false} hasCarpet={hasCarpetWork} jobMinutes={jobMinutes}
                   kicker={adminMode ? (adminInvoice ? "Review & send the invoice" : "Review & save the quote") : "Nearly done · review & send"}
                   stepOf={{ where: 0, job: 1, carpet: 2, extras: 3, when: 5, payment: 6 }}
                   notes={notes} setNotes={setNotes}

@@ -13,6 +13,8 @@ import {
   carpetStandardForArea,
   money,
   stainTreatmentFee,
+  stairStepsOf,
+  stairsChargeFor,
   type BfybModel,
   type ElectroModel,
   type QuoteInput,
@@ -126,8 +128,11 @@ function estimateBFYB(input: QuoteInput, ctx?: CompareContext, model: BfybModel 
   let carpet = 0;
   const roomCounts = ctx?.roomCounts ?? {};
   const roomTotal = Object.values(roomCounts).reduce((s, n) => s + n, 0);
+  // Stairs are carpet work even with no m² — per-flight pricing on both
+  // sides since 2 Dec 2026.
+  const hasCarpetWork = input.carpetAreaM2 > 0 || stairStepsOf(input) > 0;
 
-  if (input.carpetAreaM2 > 0) {
+  if (hasCarpetWork) {
     let roomsTotal = 0;
     if (roomTotal > 0) {
       // 2 Dec 2026 fix: our stairs count is STEPS (per-step pricing on our
@@ -220,16 +225,17 @@ function estimateBFYB(input: QuoteInput, ctx?: CompareContext, model: BfybModel 
     if (travel.amount > 0) lines.push({ label: travel.label, amount: travel.amount });
     subtotal += travel.amount;
   }
-  if (!travel && subtotal > 0 && input.carpetAreaM2 + seats > 0) {
+  if (!travel && subtotal > 0 && input.carpetAreaM2 + seats + stairStepsOf(input) > 0) {
     missing.push(
       "Their travel surcharge (+$57–$143 by town, Armidale free) not added — no town matched",
     );
   }
 
-  // Like-for-like: our price for the same carpet + seats + treatments.
+  // Like-for-like: our price for the same carpet + stairs + seats + treatments.
   const oursComparable =
     subtotal > 0
       ? ourCarpet(input) +
+        stairsChargeFor(stairStepsOf(input)) +
         ourSeats(input) +
         stainTreatmentFee(input) +
         (input.stainPackage ? RATES.extras.stainPackage : 0) +
