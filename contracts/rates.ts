@@ -1279,6 +1279,16 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
       ? round(rugSubtotal * (rates.rug.bulkPercentOff / 100))
       : 0;
 
+  // Pet treatment room counts — hoisted above the stain block so the
+  // pet-urine STAIN fee can fold into any pet TREATMENT tier (2 Dec 2026,
+  // owner call: never double-charge the same urine). The $68 pet-urine
+  // stain fee is surface spot work; any pet treatment tier already treats
+  // those spots as part of the flush & neutralise.
+  const petRooms = Math.min(20, Math.max(0, Math.round(input.petTreatmentRooms ?? 0)));
+  const petHeavyRooms = Math.min(20, Math.max(0, Math.round(input.petTreatmentHeavyRooms ?? 0)));
+  const petSatRooms = Math.min(20, Math.max(0, Math.round(input.petTreatmentSaturatedRooms ?? 0)));
+  const anyPetTreatment = petRooms + petHeavyRooms + petSatRooms > 0;
+
   // Stain treatment — priced straight from the stain answers, on a
   // structured scale (pet accidents dearest, then food & drink, then mud &
   // traffic). Toughest ticked type at full price, each extra type at half.
@@ -1288,18 +1298,33 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
     input.carpetDirtiness !== "heavy" &&
     input.stainTypes.length > 0
   ) {
-    const amount = stainTreatmentFee(input, rates);
-    const toughest = input.stainTypes
-      .slice()
-      .sort((a, b) => rates.stainCauseFee[b] - rates.stainCauseFee[a])[0];
-    lines.push({
-      label: `Stain treatment — ${STAIN_TYPE_LABELS[toughest]}`,
-      detail:
-        input.stainTypes.length > 1
-          ? "Priced for the toughest stain, each extra type at half — spot-treated before the main clean"
-          : "Spot-treated with dedicated stain product before the main clean",
-      amount,
-    });
+    // When a pet treatment tier is on, pet urine drops out of the stain-fee
+    // calc — the visible stains are treated as part of the flush.
+    const effectiveTypes = anyPetTreatment
+      ? input.stainTypes.filter((t) => t !== "pet-urine")
+      : input.stainTypes;
+    if (effectiveTypes.length > 0) {
+      const amount = stainTreatmentFee({ ...input, stainTypes: effectiveTypes }, rates);
+      const toughest = effectiveTypes
+        .slice()
+        .sort((a, b) => rates.stainCauseFee[b] - rates.stainCauseFee[a])[0];
+      lines.push({
+        label: `Stain treatment — ${STAIN_TYPE_LABELS[toughest]}`,
+        detail:
+          effectiveTypes.length > 1
+            ? "Priced for the toughest stain, each extra type at half — spot-treated before the main clean"
+            : "Spot-treated with dedicated stain product before the main clean",
+        amount,
+      });
+    } else {
+      // Pet urine was the only stain ticked and a pet treatment covers it —
+      // show the $0 line so it's visibly INCLUDED, not silently dropped.
+      lines.push({
+        label: "Stain treatment — pet urine",
+        detail: "Included in your pet treatment — the visible stains are treated as part of the flush & neutralise",
+        amount: 0,
+      });
+    }
   } else if (
     input.carpetAreaM2 > 0 &&
     input.carpetDirtiness === "heavy" &&
@@ -1318,7 +1343,6 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
   // Full pet odour & urine treatment (29 Nov 2026, owner call) — per room,
   // $150 first + $50 each extra. INCLUDES the enzyme pre-spray, so picking
   // it suppresses the $39 enzyme line below (never charged twice).
-  const petRooms = Math.min(20, Math.max(0, Math.round(input.petTreatmentRooms ?? 0)));
   if (petRooms > 0 && input.carpetAreaM2 > 0) {
     lines.push({
       label: `Pet odour & urine treatment — ${petRooms} room${petRooms > 1 ? "s" : ""}`,
@@ -1330,7 +1354,6 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
   // 1 Dec 2026 (Benji: "more pet stains add to more restorations clean") —
   // the HEAVY tier: repeat marking / several stains in a room. More enzyme,
   // extra flush passes, longer dwell — priced like the heavier work it is.
-  const petHeavyRooms = Math.min(20, Math.max(0, Math.round(input.petTreatmentHeavyRooms ?? 0)));
   if (petHeavyRooms > 0 && input.carpetAreaM2 > 0) {
     lines.push({
       label: `Pet odour & urine — HEAVY — ${petHeavyRooms} room${petHeavyRooms > 1 ? "s" : ""}`,
@@ -1342,7 +1365,6 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
   // SATURATED tier — soaked through to the underlay. Not a standard clean:
   // assessed and priced on site as restoration work, so $0 online with the
   // line kept visible on the quote.
-  const petSatRooms = Math.min(20, Math.max(0, Math.round(input.petTreatmentSaturatedRooms ?? 0)));
   if (petSatRooms > 0 && input.carpetAreaM2 > 0) {
     lines.push({
       label: `Pet urine — through to the underlay (${petSatRooms} room${petSatRooms > 1 ? "s" : ""})`,
