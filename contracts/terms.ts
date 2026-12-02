@@ -34,7 +34,7 @@ export const TERMS_SECTIONS: TermsSection[] = [
   {
     title: "2. Quotes and acceptance",
     body: [
-      "2.1 All Quotes are valid for 30 days from the date of issue unless otherwise specified.",
+      "2.1 All Quotes are valid for 3 months from the date of issue unless otherwise specified.",
       "2.2 Website quotes are calculated from the details you enter — room sizes, condition, stains and access. The final price may vary from the Quote if:",
       {
         bullets: [

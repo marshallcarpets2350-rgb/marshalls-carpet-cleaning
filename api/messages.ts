@@ -616,7 +616,8 @@ export function quoteEmailForCustomer(d: QuoteEmailData): { subject: string; tex
   const issued = d.issuedAt ? new Date(d.issuedAt) : new Date();
   const fmt = (x: Date) =>
     x.toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric", timeZone: "Australia/Sydney" });
-  const validTo = new Date(issued.getTime() + 30 * 24 * 60 * 60 * 1000);
+  const validTo = new Date(issued.getTime());
+  validTo.setMonth(validTo.getMonth() + 3);
   const addr = d.address?.trim() || [d.suburb, d.town].filter(Boolean).join(", ");
   const discounts = (d.discounts ?? []).filter((x) => x.amount > 0);
   const discountLines = discounts.map((x) => `• ${x.label} — −${money(x.amount)}`).join("\n");

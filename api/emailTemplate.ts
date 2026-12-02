@@ -87,7 +87,7 @@ export interface QuoteEmailData {
   town?: string | null;
   address?: string | null;
   suburb?: string | null;
-  /** When the quote was first issued; "valid 30 days" counts from here. */
+  /** When the quote was first issued; "valid 3 months" counts from here. */
   issuedAt?: Date | string;
   /** One-line reason this package is recommended; sensible default if omitted. */
   recommendation?: string;
@@ -124,7 +124,8 @@ function quoteItemBox(label: string, detail: string | undefined, amount: number)
 /** The formal quotation body — used inside emailFrame. */
 export function quoteBodyHtml(d: QuoteEmailData): string {
   const issued = d.issuedAt ? new Date(d.issuedAt) : new Date();
-  const validTo = new Date(issued.getTime() + 30 * 24 * 60 * 60 * 1000);
+  const validTo = new Date(issued.getTime());
+  validTo.setMonth(validTo.getMonth() + 3);
   const addr = d.address?.trim() || "";
   const propertyLine = addr || [d.suburb, d.town].filter(Boolean).join(", ");
   const items = d.lines.map((l) => quoteItemBox(l.label, l.detail, l.amount)).join("\n");
@@ -200,7 +201,7 @@ export function quoteBodyHtml(d: QuoteEmailData): string {
     <strong>Ready to lock it in?</strong> Call or text
     <a href="tel:+61423581223" style="color:${BRAND.blue};font-weight:bold">${esc(BUSINESS.phone)}</a>,
     or just reply to this email quoting <strong>${esc(d.reference)}</strong> and we'll find a day that suits.
-    No date is locked in yet — this price is held for 30 days from the issue date.</div>
+    No date is locked in yet — this price is held for 3 months from the issue date.</div>
   </div>
 
   <p style="font-size:14px;line-height:1.6;margin:18px 0 0">Kind regards,<br>
