@@ -130,12 +130,22 @@ function estimateBFYB(input: QuoteInput, ctx?: CompareContext, model: BfybModel 
   if (input.carpetAreaM2 > 0) {
     let roomsTotal = 0;
     if (roomTotal > 0) {
+      // 2 Dec 2026 fix: our stairs count is STEPS (per-step pricing on our
+      // side); their $78 stairs rate is per flight of ≤16 steps — mirror the
+      // server-side bfybComparableTotal conversion, otherwise 20 steps priced
+      // as 20 × $78 on their side and the panel showed a fantasy $1,000+.
       roomsTotal = Object.entries(roomCounts).reduce(
-        (s, [key, n]) => s + n * (BFYB.roomRates[key] ?? 0),
+        (s, [key, n]) => s + (key === "stairs" ? Math.ceil(n / 16) : n) * (BFYB.roomRates[key] ?? 0),
         0,
       );
+      const stepCount = roomCounts.stairs ?? 0;
+      const roomOnly = roomTotal - stepCount;
+      const what =
+        stepCount > 0
+          ? `${roomOnly > 0 ? `${roomOnly} room${roomOnly > 1 ? "s" : ""}/areas + ` : ""}${stepCount} carpeted step${stepCount > 1 ? "s" : ""}`
+          : `${roomTotal} room${roomTotal > 1 ? "s" : ""}/areas`;
       lines.push({
-        label: `Carpet — ${roomTotal} room${roomTotal > 1 ? "s" : ""}/areas at their room rates`,
+        label: `Carpet — ${what} at their room rates`,
         amount: roomsTotal,
       });
     } else {
