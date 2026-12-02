@@ -1,12 +1,14 @@
 import type { ReactNode } from "react";
 import { money } from "@contracts/rates";
 
-/** +/− counter used for rooms, seats and mattresses. */
+/** +/− counter used for rooms, seats and mattresses. Max 40 matches the
+ *  server's roomCounts cap — 2 Dec 2026: raised from 20, it capped carpeted
+ *  STEPS at 20 and plenty of homes have more (two 14-step flights = 28). */
 export function Stepper({
   value,
   onChange,
   min = 0,
-  max = 20,
+  max = 40,
   label,
 }: {
   value: number;
