@@ -2781,6 +2781,8 @@ export default function Admin() {
         stainCauseFee: { ...r.stainCauseFee },
         petTreatmentFirstRoom: r.petTreatment.firstRoom,
         petTreatmentExtraRoom: r.petTreatment.extraRoom,
+        petTreatmentHeavyFirstRoom: r.petTreatmentHeavy.firstRoom,
+        petTreatmentHeavyExtraRoom: r.petTreatmentHeavy.extraRoom,
         protectionPerRoom: r.protection.perRoom,
         rugPrices: { ...r.rugPrices },
         rugBulkPercentOff: r.rug.bulkPercentOff,
@@ -2840,6 +2842,9 @@ export default function Admin() {
         { title: "Pet treatment & carpet protection", rows: [
           ["Pet odour & urine — first room", money(r.petTreatment.firstRoom)],
           ["Pet odour & urine — each extra room", money(r.petTreatment.extraRoom)],
+          ["Pet HEAVY — first room", money(r.petTreatmentHeavy.firstRoom)],
+          ["Pet HEAVY — each extra room", money(r.petTreatmentHeavy.extraRoom)],
+          ["Pet — through to underlay", "On-site quote"],
           ["Carpet protection — per room", money(r.protection.perRoom)],
         ]},
         { title: "Travel", rows: [
@@ -3041,7 +3046,7 @@ export default function Admin() {
           <div className={card}>
             <h3 className={h3}>Pet treatment & carpet protection</h3>
             <p className={sub}>
-              The full pet odour &amp; urine treatment is per room — first room dearer, each extra room cheaper (it includes the enzyme pre-spray). Protection is per room, sprayed on after the clean.
+              The full pet odour &amp; urine treatment is per room — first room dearer, each extra room cheaper (it includes the enzyme pre-spray). HEAVY is the restoration-grade tier for repeat marking / several stains (1 Dec 2026); rooms soaked through to the underlay stay an on-site quote. Protection is per room, sprayed on after the clean.
             </p>
             <div className={grid}>
               <PriceField label="Pet treatment — first room" value={r.petTreatment.firstRoom}
@@ -3050,6 +3055,12 @@ export default function Admin() {
               <PriceField label="Pet treatment — each extra room" value={r.petTreatment.extraRoom}
                 hint={was(DEFAULT_RATES.petTreatment.extraRoom, r.petTreatment.extraRoom)}
                 onChange={(v) => set((d) => { d.petTreatment.extraRoom = v; })} />
+              <PriceField label="Pet HEAVY — first room" value={r.petTreatmentHeavy.firstRoom}
+                hint={was(DEFAULT_RATES.petTreatmentHeavy.firstRoom, r.petTreatmentHeavy.firstRoom)}
+                onChange={(v) => set((d) => { d.petTreatmentHeavy.firstRoom = v; })} />
+              <PriceField label="Pet HEAVY — each extra room" value={r.petTreatmentHeavy.extraRoom}
+                hint={was(DEFAULT_RATES.petTreatmentHeavy.extraRoom, r.petTreatmentHeavy.extraRoom)}
+                onChange={(v) => set((d) => { d.petTreatmentHeavy.extraRoom = v; })} />
               <PriceField label="Carpet protection — per room" value={r.protection.perRoom}
                 hint={was(DEFAULT_RATES.protection.perRoom, r.protection.perRoom)}
                 onChange={(v) => set((d) => { d.protection.perRoom = v; })} />

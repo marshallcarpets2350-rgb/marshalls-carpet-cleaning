@@ -80,6 +80,13 @@ export const RATES = {
   // it — their only pet answer is the $39 anti-microbial — so it stays OUT
   // of the undercut comparison. Selecting it includes the enzyme pre-spray.
   petTreatment: { firstRoom: 150, extraRoom: 50 },
+  // 1 Dec 2026 (Benji: "more pet stains add to more restorations clean") —
+  // HEAVY tier for repeat marking / several stains / a smell that lingers
+  // in a room: more enzyme, extra flush passes, longer dwell — priced like
+  // the heavier restoration-grade work it is. $250/$75 are STARTING figures
+  // — owner to confirm/adjust in Settings. (Rooms soaked through to the
+  // underlay stay unpriced online — quoted on site as restoration work.)
+  petTreatmentHeavy: { firstRoom: 250, extraRoom: 75 },
   // Carpet protection (stain shield), per room, applied after the clean.
   // $35/room is a STARTING figure — owner to confirm/adjust in Settings.
   // BFYB publish no protection product, so it stays out of the comparison.
@@ -695,6 +702,7 @@ export interface Rates {
   stainCauseFee: Record<StainType, number>;
   extras: { stainPackage: number; enzymePreSpray: number; preVacuumPerRoom: number };
   petTreatment: { firstRoom: number; extraRoom: number };
+  petTreatmentHeavy: { firstRoom: number; extraRoom: number };
   protection: { perRoom: number };
   rug: { bulkCount: number; bulkPercentOff: number };
   rugPrices: Record<RugSize, number>;
@@ -722,6 +730,8 @@ export interface RateOverrides {
   stainCauseFee?: Partial<Record<StainType, number>>;
   petTreatmentFirstRoom?: number;
   petTreatmentExtraRoom?: number;
+  petTreatmentHeavyFirstRoom?: number;
+  petTreatmentHeavyExtraRoom?: number;
   protectionPerRoom?: number;
   rugPrices?: Partial<Record<RugSize, number>>;
   rugBulkPercentOff?: number;
@@ -752,6 +762,7 @@ export const DEFAULT_RATES: Rates = {
   stainCauseFee: { ...RATES.stainCauseFee },
   extras: { ...RATES.extras },
   petTreatment: { ...RATES.petTreatment },
+  petTreatmentHeavy: { ...RATES.petTreatmentHeavy },
   protection: { ...RATES.protection },
   rug: { ...RATES.rug },
   rugPrices: Object.fromEntries(RUG_SIZES.map((x) => [x.id, x.price])) as Record<RugSize, number>,
@@ -789,6 +800,10 @@ export function resolveRates(o?: RateOverrides | null): Rates {
     petTreatment: {
       firstRoom: o.petTreatmentFirstRoom ?? d.petTreatment.firstRoom,
       extraRoom: o.petTreatmentExtraRoom ?? d.petTreatment.extraRoom,
+    },
+    petTreatmentHeavy: {
+      firstRoom: o.petTreatmentHeavyFirstRoom ?? d.petTreatmentHeavy.firstRoom,
+      extraRoom: o.petTreatmentHeavyExtraRoom ?? d.petTreatmentHeavy.extraRoom,
     },
     protection: { perRoom: o.protectionPerRoom ?? d.protection.perRoom },
     rug: { ...d.rug, bulkPercentOff: o.rugBulkPercentOff ?? d.rug.bulkPercentOff },
@@ -1074,6 +1089,12 @@ export interface QuoteInput {
   dirtGum: boolean;
   enzymePreSpray: boolean;
   petTreatmentRooms?: number; // full pet odour & urine treatment — $150 first room, $50 each extra (includes the enzyme pre-spray)
+  // 1 Dec 2026 (Benji: "more pet stains add to more restorations clean"):
+  // HEAVY tier ($250 first, $75 extra) for repeat marking/several stains;
+  // SATURATED tier ($0 online — soaked through to the underlay, priced on
+  // site as restoration work). Both include the enzyme pre-spray too.
+  petTreatmentHeavyRooms?: number;
+  petTreatmentSaturatedRooms?: number;
   protectionRooms?: number; // carpet protection (stain shield), per room
   stainTypes: StainType[]; // causes ticked in the condition questions — prices stain treatment
   stainsBand?: StainsAnswer; // how many stains — gates our own stain fee; BFYB never auto-adds theirs
@@ -1306,6 +1327,30 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
       amount: rates.petTreatment.firstRoom + (petRooms - 1) * rates.petTreatment.extraRoom,
     });
   }
+  // 1 Dec 2026 (Benji: "more pet stains add to more restorations clean") —
+  // the HEAVY tier: repeat marking / several stains in a room. More enzyme,
+  // extra flush passes, longer dwell — priced like the heavier work it is.
+  const petHeavyRooms = Math.min(20, Math.max(0, Math.round(input.petTreatmentHeavyRooms ?? 0)));
+  if (petHeavyRooms > 0 && input.carpetAreaM2 > 0) {
+    lines.push({
+      label: `Pet odour & urine — HEAVY — ${petHeavyRooms} room${petHeavyRooms > 1 ? "s" : ""}`,
+      detail:
+        "Repeat marking or several stains: extra enzyme flush passes, more product and longer dwell time — the heavier restoration-grade treatment. Enzyme pre-spray included.",
+      amount: rates.petTreatmentHeavy.firstRoom + (petHeavyRooms - 1) * rates.petTreatmentHeavy.extraRoom,
+    });
+  }
+  // SATURATED tier — soaked through to the underlay. Not a standard clean:
+  // assessed and priced on site as restoration work, so $0 online with the
+  // line kept visible on the quote.
+  const petSatRooms = Math.min(20, Math.max(0, Math.round(input.petTreatmentSaturatedRooms ?? 0)));
+  if (petSatRooms > 0 && input.carpetAreaM2 > 0) {
+    lines.push({
+      label: `Pet urine — through to the underlay (${petSatRooms} room${petSatRooms > 1 ? "s" : ""})`,
+      detail:
+        "Priced on site after we assess — this is a restoration job (extraction, treatment, drying), not a standard clean.",
+      amount: 0,
+    });
+  }
   // Carpet protection — stain shield applied after the clean (29 Nov 2026).
   const protectionRoomCount = Math.min(20, Math.max(0, Math.round(input.protectionRooms ?? 0)));
   if (protectionRoomCount > 0 && input.carpetAreaM2 > 0) {
@@ -1315,7 +1360,7 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
       amount: protectionRoomCount * rates.protection.perRoom,
     });
   }
-  if (input.enzymePreSpray && petRooms === 0) {
+  if (input.enzymePreSpray && petRooms === 0 && petHeavyRooms === 0 && petSatRooms === 0) {
     lines.push({
       label: "Enzyme pre-spray",
       detail: "Treats pet odour & urine in the backing, not just the fibre",

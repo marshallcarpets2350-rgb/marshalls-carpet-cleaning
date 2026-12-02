@@ -37,9 +37,11 @@ function AddOnCard({
   );
 }
 
-/** Add-on priced per room — toggle plus a room stepper (1–10). */
+/** Add-on priced per room — toggle plus a room stepper (1–10). priceLabel
+ *  overrides the money display (e.g. the saturated pet tier is priced on
+ *  site, so it shows "On-site quote" instead of $0). */
 function RoomAddOnCard({
-  title, desc, rooms, setRooms, priceFor, priceNote,
+  title, desc, rooms, setRooms, priceFor, priceNote, priceLabel,
 }: {
   title: string;
   desc: string;
@@ -47,6 +49,7 @@ function RoomAddOnCard({
   setRooms: (n: number) => void;
   priceFor: (rooms: number) => number;
   priceNote: string;
+  priceLabel?: string;
 }) {
   const selected = rooms > 0;
   // 1 Dec 2026 (Benji): the whole card toggles like the flat add-on cards —
@@ -68,13 +71,13 @@ function RoomAddOnCard({
           <p className="mt-1 text-sm text-charcoal/60">{desc}</p>
         </div>
         <p className="shrink-0 text-right">
-          <span className="font-display text-xl font-black text-forest">{selected ? money(priceFor(rooms)) : money(priceFor(1))}</span>
+          <span className="font-display text-xl font-black text-forest">{priceLabel ?? (selected ? money(priceFor(rooms)) : money(priceFor(1)))}</span>
           <span className="block text-xs font-semibold text-charcoal/60">{priceNote}</span>
         </p>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <span className={`inline-block px-3 py-1 text-sm font-bold ${selected ? "bg-forest text-background" : "border-[1.5px] border-forest text-forest"}`}>
-          {selected ? "Added ✓" : `Add it — ${money(priceFor(1))}`}
+          {selected ? "Added ✓" : priceLabel ? `Add it — ${priceLabel}` : `Add it — ${money(priceFor(1))}`}
         </span>
         {selected && (
           <span className="inline-flex items-center gap-2 text-sm font-bold text-charcoal" onClick={(e) => e.stopPropagation()}>
@@ -95,6 +98,8 @@ export function StepExtras({
   rugsOnly,
   fabricOnly,
   petRooms = 0, setPetRooms = () => {},
+  petHeavyRooms = 0, setPetHeavyRooms = () => {},
+  petSatRooms = 0, setPetSatRooms = () => {},
   protectionRooms = 0, setProtectionRooms = () => {},
 }: {
   stainPackage: boolean;
@@ -105,6 +110,10 @@ export function StepExtras({
   fabricOnly?: boolean; // lounge/mattress page — fabric treatments only
   petRooms?: number; // carpet page — full pet odour & urine treatment, per room
   setPetRooms?: (n: number) => void;
+  petHeavyRooms?: number; // carpet page — HEAVY pet treatment, per room (1 Dec 2026)
+  setPetHeavyRooms?: (n: number) => void;
+  petSatRooms?: number; // carpet page — saturated (through to underlay), priced on site
+  setPetSatRooms?: (n: number) => void;
   protectionRooms?: number; // carpet page — stain shield, per room
   setProtectionRooms?: (n: number) => void;
 }) {
@@ -172,7 +181,9 @@ export function StepExtras({
         <p className="font-bold text-charcoal">Pet smells — which option do I need?</p>
         <ul className="mt-2 space-y-1.5 text-sm text-charcoal/70">
           <li><strong className="text-charcoal">Enzyme pre-spray</strong> — for a mild, general pet smell with no specific accidents. One application over the carpet before the clean.</li>
-          <li><strong className="text-charcoal">Full pet odour &amp; urine treatment</strong> — for urine accidents, or a smell that keeps coming back. Flushed through the backing and neutralised, room by room.</li>
+          <li><strong className="text-charcoal">Pet odour &amp; urine treatment</strong> — for a few urine accidents. Flushed through the backing and neutralised, room by room.</li>
+          <li><strong className="text-charcoal">HEAVY pet treatment</strong> — repeat marking or several stains in a room. Extra flush passes, more product, longer dwell — the restoration-grade version.</li>
+          <li><strong className="text-charcoal">Through to the underlay</strong> — carpet soaked right through. We assess it on site and price it as a restoration job, not a clean.</li>
         </ul>
       </div>
 
@@ -185,7 +196,27 @@ export function StepExtras({
           priceFor={(n) => RATES.petTreatment.firstRoom + (n - 1) * RATES.petTreatment.extraRoom}
           priceNote={`first room, then ${money(RATES.petTreatment.extraRoom)}/room`}
         />
-        {petRooms > 0 ? (
+        {/* 1 Dec 2026 (Benji: "more pet stains add to more restorations
+            clean") — HEAVY tier for repeat marking / several stains, and a
+            saturated tier that's priced on site as restoration work. */}
+        <RoomAddOnCard
+          title="Pet odour & urine — HEAVY"
+          desc="For rooms with repeat marking or several stains — the dog's own spot. Extra enzyme flush passes, more product and longer dwell time, then the odour neutraliser. Enzyme pre-spray included."
+          rooms={petHeavyRooms}
+          setRooms={setPetHeavyRooms}
+          priceFor={(n) => RATES.petTreatmentHeavy.firstRoom + (n - 1) * RATES.petTreatmentHeavy.extraRoom}
+          priceNote={`first room, then ${money(RATES.petTreatmentHeavy.extraRoom)}/room`}
+        />
+        <RoomAddOnCard
+          title="Pet urine — through to the underlay"
+          desc="Carpet soaked right through to the underlay or floor. That's a restoration job, not a clean — we assess it on site (extraction, treatment, drying) and give you the price there before any work starts."
+          rooms={petSatRooms}
+          setRooms={setPetSatRooms}
+          priceFor={() => 0}
+          priceNote="per room, assessed on site"
+          priceLabel="On-site quote"
+        />
+        {petRooms > 0 || petHeavyRooms > 0 || petSatRooms > 0 ? (
           <p className="border-[1.5px] border-forest bg-mintlight px-4 py-3 text-sm font-semibold text-forest">
             ✓ Enzyme pre-spray — included in your pet treatment, no extra charge.
           </p>

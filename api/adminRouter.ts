@@ -95,6 +95,8 @@ const rateOverridesSchema = z.object({
     .optional(),
   petTreatmentFirstRoom: money0.optional(),
   petTreatmentExtraRoom: money0.optional(),
+  petTreatmentHeavyFirstRoom: money0.optional(),
+  petTreatmentHeavyExtraRoom: money0.optional(),
   protectionPerRoom: money0.optional(),
   rugPrices: z
     .object({

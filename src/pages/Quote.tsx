@@ -129,6 +129,11 @@ export default function Quote({
   // --- step 4: add-ons ---
   const [enzymePreSpray, setEnzymePreSpray] = useState(false);
   const [petRooms, setPetRooms] = useState(0); // full pet odour & urine treatment, per room
+  // 1 Dec 2026 (Benji: "more pet stains add to more restorations clean") —
+  // heavy tier (repeat marking/several stains) + saturated tier (through to
+  // the underlay — priced on site, $0 online).
+  const [petHeavyRooms, setPetHeavyRooms] = useState(0);
+  const [petSatRooms, setPetSatRooms] = useState(0);
   const [protectionRooms, setProtectionRooms] = useState(0); // carpet protection, per room
 
   // --- step 5: your schedule ---
@@ -322,6 +327,8 @@ export default function Quote({
       dirtGum: false,
       enzymePreSpray,
       petTreatmentRooms: petRooms,
+      petTreatmentHeavyRooms: petHeavyRooms,
+      petTreatmentSaturatedRooms: petSatRooms,
       protectionRooms,
       stainTypes: condition.stains === "none" ? [] : condition.stainTypes,
       stainsBand: condition.stains ?? undefined,
@@ -333,7 +340,7 @@ export default function Quote({
       roomCounts: mode === "rooms" ? roomCounts : undefined,
       crossSellApplied: false, // added-service discount removed 8 Nov 2026 — field kept for the input shape
     }),
-    [carpetAreaM2, carpetDirtiness, plan, condition, enzymePreSpray, petRooms, protectionRooms, totalRooms, travel, appliedCode, mode, roomCounts, csLounges, csMattresses],
+    [carpetAreaM2, carpetDirtiness, plan, condition, enzymePreSpray, petRooms, petHeavyRooms, petSatRooms, protectionRooms, totalRooms, travel, appliedCode, mode, roomCounts, csLounges, csMattresses],
   );
 
   const breakdown = useMemo(() => computeQuote(quoteInput, rates, bfybModel), [quoteInput, rates, bfybModel]);
@@ -751,6 +758,8 @@ export default function Quote({
                         stainPackage={false} setStainPackage={() => {}}
                         enzymePreSpray={enzymePreSpray} setEnzymePreSpray={setEnzymePreSpray}
                         petRooms={petRooms} setPetRooms={setPetRooms}
+                        petHeavyRooms={petHeavyRooms} setPetHeavyRooms={setPetHeavyRooms}
+                        petSatRooms={petSatRooms} setPetSatRooms={setPetSatRooms}
                         protectionRooms={protectionRooms} setProtectionRooms={setProtectionRooms}
                         rugsOnly={false}
                       />
