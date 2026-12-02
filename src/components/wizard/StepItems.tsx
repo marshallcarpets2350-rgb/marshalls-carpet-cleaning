@@ -2,7 +2,6 @@
 //   "lounge" — lounges & mattresses (the /lounge page)
 //   "rugs"   — rugs for the Friday pick-up run (the /rugs page)
 import { useState } from "react";
-import { Link } from "react-router";
 import { Stepper, StepHeading } from "./ui";
 import {
   RATES,
@@ -29,16 +28,27 @@ const DIRTINESS: { value: Dirtiness; label: string; hint: string }[] = [
   { value: "heavy", label: "Heavy", hint: "Stains, pets, or long overdue" },
 ];
 
+// Mattress wording — no traffic lanes on a bed (2 Dec 2026).
+const DIRTINESS_MATTRESS: { value: Dirtiness; label: string; hint: string }[] = [
+  { value: "light", label: "Light", hint: "Regular refresh, no marks" },
+  { value: "medium", label: "Medium", hint: "Everyday use, a bit musty" },
+  { value: "heavy", label: "Heavy", hint: "Stains, odours or accidents" },
+];
+
 export function DirtinessPicker({
   value,
   onChange,
+  mattress = false,
 }: {
   value: Dirtiness;
   onChange: (d: Dirtiness) => void;
+  /** Swap the hints for mattress-appropriate wording. */
+  mattress?: boolean;
 }) {
+  const levels = mattress ? DIRTINESS_MATTRESS : DIRTINESS;
   return (
     <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Soiling level">
-      {DIRTINESS.map((d) => (
+      {levels.map((d) => (
         <button
           key={d.value}
           type="button"
@@ -71,7 +81,6 @@ export default function StepItems({
   title,
   sub,
   mattressesCollapsed = false,
-  rugUpsell = false,
 }: {
   mode: "lounge" | "rugs";
   lounges: LoungeItem[];
@@ -86,8 +95,6 @@ export default function StepItems({
   /** Hide the mattress grid behind an "+ Add a mattress" button (the carpet
    *  wizard's optional step) — the /lounge page keeps it expanded. */
   mattressesCollapsed?: boolean;
-  /** Show the Friday rug-pickup upsell card linking to /rugs. */
-  rugUpsell?: boolean;
 }) {
   const [mattressesToggled, setMattressesToggled] = useState(false);
   const mattressesOpen =
@@ -267,6 +274,7 @@ export default function StepItems({
                 {qty > 0 && (
                   <div className="mt-4">
                     <DirtinessPicker
+                      mattress
                       value={item?.dirtiness ?? "light"}
                       onChange={(d) =>
                         setMattresses((prev) =>
@@ -283,23 +291,9 @@ export default function StepItems({
         )}
       </div>
 
-      {/* Rug pickup upsell — rugs run their own Friday pickup quote, so this
-          links out to /rugs rather than adding to this booking. */}
-      {rugUpsell && (
-        <Link
-          to="/rugs"
-          className="flex flex-wrap items-center justify-between gap-4 border-[1.5px] border-charcoal bg-mintlight/60 px-6 py-5 transition-colors hover:bg-mintlight"
-        >
-          <div>
-            <p className="text-lg font-extrabold text-charcoal">Got rugs or mats that are dirty too?</p>
-            <p className="mt-1 max-w-xl text-sm text-charcoal/70">
-              Book them into the Friday pickup run — we collect them 3–5pm, wash and dry them at our
-              place, and they're back on your floor Monday. Free pickup in Armidale, from {money(RUG_SIZES[0].price)}.
-            </p>
-          </div>
-          <span className="shrink-0 bg-forest px-5 py-3 font-bold text-background">Get a rug quote →</span>
-        </Link>
-      )}
+      {/* No mid-quote upsell cards here — leaving the form wipes progress.
+          Other services are offered on /thanks after this one is submitted
+          (2 Dec 2026). */}
     </div>
   );
 }

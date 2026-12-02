@@ -88,6 +88,39 @@ export default function Thanks() {
                 </p>
               </>
             )}
+            {/* Cross-sell lives HERE, not mid-quote — the first booking is
+                safely in before we mention anything else (2 Dec 2026). */}
+            <div className="mt-8 border-t-[1.5px] border-charcoal/20 pt-8">
+              <h2 className="font-display text-2xl font-black text-charcoal">
+                Anything else need a clean?
+              </h2>
+              <p className="mt-2 text-charcoal/75">
+                Your booking above is locked in — these would be a separate quote.
+              </p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <Link
+                  to="/quote"
+                  className="border-[1.5px] border-charcoal bg-creamlight px-4 py-4 transition-colors hover:bg-mintlight"
+                >
+                  <p className="font-bold text-charcoal">Carpet cleaning</p>
+                  <p className="mt-1 text-sm text-charcoal/65">Whole house, by the square metre</p>
+                </Link>
+                <Link
+                  to="/lounge"
+                  className="border-[1.5px] border-charcoal bg-creamlight px-4 py-4 transition-colors hover:bg-mintlight"
+                >
+                  <p className="font-bold text-charcoal">Lounge &amp; mattress</p>
+                  <p className="mt-1 text-sm text-charcoal/65">Per seat, per mattress</p>
+                </Link>
+                <Link
+                  to="/rugs"
+                  className="border-[1.5px] border-charcoal bg-creamlight px-4 py-4 transition-colors hover:bg-mintlight"
+                >
+                  <p className="font-bold text-charcoal">Rug pick-up</p>
+                  <p className="mt-1 text-sm text-charcoal/65">Friday run, back Monday</p>
+                </Link>
+              </div>
+            </div>
             <div className="mt-8 border-t-[1.5px] border-charcoal/20 pt-8">
               <h2 className="font-display text-2xl font-black text-charcoal">
                 Want the monthly deals too?

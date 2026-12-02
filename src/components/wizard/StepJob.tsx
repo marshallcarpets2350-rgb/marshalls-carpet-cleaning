@@ -151,17 +151,9 @@ export default function StepJob({
         )}
       </div>
 
-      <p className="border-[1.5px] border-charcoal/30 bg-creamlight px-4 py-3 text-sm text-charcoal/70">
-        Rugs, lounges or mattresses to do as well? They have their own quote pages —{" "}
-        <a href="/rugs" className="font-bold text-forest underline-offset-4 hover:underline">
-          rug pick-up &amp; clean
-        </a>{" "}
-        and{" "}
-        <a href="/lounge" className="font-bold text-forest underline-offset-4 hover:underline">
-          lounge, mattress &amp; upholstery
-        </a>
-        .
-      </p>
+      {/* No mid-quote links to the other quote pages here — navigating away
+          wipes this wizard's progress. Other services are offered on /thanks
+          after this one is submitted (2 Dec 2026). */}
     </div>
   );
 }
