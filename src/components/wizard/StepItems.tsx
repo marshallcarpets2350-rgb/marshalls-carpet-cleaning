@@ -30,8 +30,8 @@ const DIRTINESS: { value: Dirtiness; label: string; hint: string }[] = [
 
 // Mattress wording — no traffic lanes on a bed (2 Dec 2026).
 const DIRTINESS_MATTRESS: { value: Dirtiness; label: string; hint: string }[] = [
-  { value: "light", label: "Light", hint: "Regular refresh, no marks" },
-  { value: "medium", label: "Medium", hint: "Everyday use, a bit musty" },
+  { value: "light", label: "Light", hint: "Well kept — a freshen-up" },
+  { value: "medium", label: "Medium", hint: "Light marks or a slight smell" },
   { value: "heavy", label: "Heavy", hint: "Stains, odours or accidents" },
 ];
 
