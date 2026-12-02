@@ -967,22 +967,29 @@ export default function Quote({
             </div>
 
             {/* ============ RIGHT: live summary ============ */}
-            {/* 1 Dec 2026 (Benji): sticky + internal scroll REMOVED — the
-                sliding panel hid the BFYB comparison and the Continue button
-                behind an inner scrollbar. The page now scrolls naturally and
-                the whole summary is always visible. */}
-            <aside className="lg:self-start" aria-label="Quote summary">
+            {/* 2 Dec 2026 (Benji): sticky again — "your price should stay on
+                the screen at all times with the BFYB comparison". The earlier
+                sticky failed because the WHOLE panel had an inner scrollbar
+                that hid the comparison + Continue. Now the panel sticks whole:
+                only the line-items list scrolls (capped at 32vh); the total,
+                comparison and Continue sit outside it and never leave the
+                screen. Mobile is covered by the fixed bottom price bar. */}
+            <aside className="lg:sticky lg:top-6 lg:self-start" aria-label="Quote summary">
               <div className="offset-shadow-sm border-[1.5px] border-charcoal bg-background">
                 <div className="border-b-[1.5px] border-charcoal bg-charcoal px-6 py-4">
                   <p className="text-center font-display text-2xl font-black uppercase tracking-widest text-mint">{adminInvoice ? "Invoice total" : "Your price"}</p>
                 </div>
-                <div className="px-6 py-5">
-                  {breakdown.isEmpty ? (
+                {breakdown.isEmpty ? (
+                  <div className="px-6 py-5">
                     <p className="text-charcoal/60">
                       Count your rooms and your price builds here.
                     </p>
-                  ) : (
-                    <>
+                  </div>
+                ) : (
+                  <>
+                    {/* Lines/discounts/travel scroll inside the card on big
+                        screens — the total below stays pinned outside it. */}
+                    <div className="px-6 pt-5 lg:max-h-[32vh] lg:overflow-y-auto">
                       <ul className="space-y-3">
                         {breakdown.lines.map((l, i) => (
                           <li key={i} className="flex items-baseline justify-between gap-3">
@@ -1071,7 +1078,9 @@ export default function Quote({
                           </p>
                         )}
                       </div>
+                    </div>
 
+                    <div className="px-6 pb-5">
                       <div className="mt-5 border-t-[1.5px] border-charcoal pt-4">
                         {breakdown.seasonalDiscount > 0 && breakdown.seasonalPromo && (
                           <p className="text-sm font-semibold text-charcoal/60">
@@ -1092,9 +1101,9 @@ export default function Quote({
                             : "Total, all in. This is the number."}
                         </p>
                       </div>
-                    </>
-                  )}
-                </div>
+                    </div>
+                  </>
+                )}
               </div>
 
               {!breakdown.isEmpty && (
@@ -1144,22 +1153,10 @@ export default function Quote({
                   </div>
                 </div>
               )}
-              <div className="mt-4 border-[1.5px] border-charcoal bg-creamlight p-4 text-center">
-                <p className="text-sm font-bold text-charcoal">
-                  Holding a cheaper written quote for the same job?
-                </p>
-                <p className="mt-1 text-sm text-charcoal/70">
-                  <a href={BUSINESS.phoneHref} className="font-bold text-forest">
-                    Call {BUSINESS.phone}
-                  </a>{" "}
-                  — we'll beat it. Residential or commercial.
-                </p>
-              </div>
-
-              {/* The one and only Continue — sits at the very bottom of the
-                  page, under the price card and the competitor comparison
-                  (20 Nov 2026, Benji). Hidden on the review screen, which has
-                  its own send button. */}
+              {/* The one and only Continue — inside the sticky summary,
+                  straight under the comparison, so it never scrolls out of
+                  reach (2 Dec 2026, Benji). Hidden on the review screen,
+                  which has its own send button. */}
               {!review && (
                 <div className="mt-6 text-center">
                   <button
@@ -1180,6 +1177,17 @@ export default function Quote({
                   )}
                 </div>
               )}
+              <div className="mt-4 border-[1.5px] border-charcoal bg-creamlight p-4 text-center">
+                <p className="text-sm font-bold text-charcoal">
+                  Holding a cheaper written quote for the same job?
+                </p>
+                <p className="mt-1 text-sm text-charcoal/70">
+                  <a href={BUSINESS.phoneHref} className="font-bold text-forest">
+                    Call {BUSINESS.phone}
+                  </a>{" "}
+                  — we'll beat it. Residential or commercial.
+                </p>
+              </div>
             </aside>
           </div>
           {!adminMode && <GalleryTeaser />}
