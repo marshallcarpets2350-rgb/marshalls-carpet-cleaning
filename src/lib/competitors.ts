@@ -202,7 +202,15 @@ function estimateBFYB(input: QuoteInput, ctx?: CompareContext, model: BfybModel 
       label: `${seats} lounge seat${seats > 1 ? "s" : ""} × ${money(BFYB.loungePerSeat)}`,
       amount: seatsCost,
     });
+    // 3 Dec 2026: a lounge-only booking floors at THEIR minimum callout too
+    // (their flow floors every job at $289 — mirrors bfybComparableTotal;
+    // the price-watch sweep has always modelled it this way).
+    if (!hasCarpetWork && seatsCost < BFYB.minimum) {
+      lines.push({ label: "Their minimum callout applies", amount: BFYB.minimum - seatsCost });
+    }
   }
+  const seatsTotal =
+    !hasCarpetWork && seatsCost > 0 && seatsCost < BFYB.minimum ? BFYB.minimum : seatsCost;
 
   // Matched treatments at THEIR published extras prices — only on carpet
   // jobs (they publish no fabric-treatment rate for upholstery-only work).
@@ -227,7 +235,7 @@ function estimateBFYB(input: QuoteInput, ctx?: CompareContext, model: BfybModel 
   if (input.mattresses.length > 0) missing.push("Mattresses — not published");
   if (input.dirtGum) missing.push("Dirt & gum removal — not published");
 
-  let subtotal = carpet + seatsCost + matchedExtras;
+  let subtotal = carpet + seatsTotal + matchedExtras;
   const travel = bfybTravel(ctx?.suburb, BFYB);
   const travelAmount = travel && subtotal > 0 ? travel.amount : 0;
   if (travel && subtotal > 0) {

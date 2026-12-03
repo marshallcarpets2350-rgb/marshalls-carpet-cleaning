@@ -289,6 +289,12 @@ export function bfybComparableTotal(q: QuoteInput, model: BfybModel = BFYB_MODEL
   }
   const seats = q.lounges.reduce((s, l) => s + l.seats + l.reclinerSeats, 0);
   let total = carpet + seats * model.loungePerSeat;
+  // 3 Dec 2026 (owner call: "$150 minimum"): a lounge-only booking floors at
+  // THEIR minimum callout too — their booking flow floors EVERY job at $289
+  // (the price-watch sweep has always modelled it that way). A 1-seat lounge
+  // is $289 with them, not $97, so our $150 minimum stands AND still beats
+  // them by miles.
+  if (carpet === 0 && total > 0 && total < model.minimum) total = model.minimum;
   if (q.carpetAreaM2 > 0) {
     // Extras add after the condition multiplier and never count toward their
     // minimum (their booking.js rule). Restoration (our heavy) already
@@ -1520,6 +1526,16 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
     const target = Math.floor(bfybTotal * (1 - bfybUndercutPercent(bfybTotal) / 100));
     if (oursComparable > target) {
       undercutDiscount = Math.min(oursComparable - target, cleaningTotal);
+      // 3 Dec 2026 (owner call: "$150 minimum"): the price beat can never
+      // take an on-site job below the minimum charge — the minimum is the
+      // floor on every job, no exceptions. (Rug-only pickups carry no
+      // minimum, unchanged.)
+      if (onsiteWork) {
+        undercutDiscount = Math.min(
+          undercutDiscount,
+          Math.max(0, cleaningTotal - rates.minimumCharge),
+        );
+      }
       cleaningTotal -= undercutDiscount;
     }
   }
