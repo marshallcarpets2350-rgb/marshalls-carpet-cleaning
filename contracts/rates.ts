@@ -254,21 +254,22 @@ export function bfybComparableTotal(q: QuoteInput, model: BfybModel = BFYB_MODEL
   // Stairs count as carpet work even with no m² (per-flight pricing on both
   // sides since 2 Dec 2026).
   if (q.carpetAreaM2 > 0 || stairStepsOf(q) > 0) {
-    const roomSum = q.roomCounts
-      ? Object.entries(q.roomCounts).reduce(
-          (s, [k, n]) =>
-            s +
-            // Since 1 Dec 2026 our stairs count is STEPS (per-step pricing);
-            // their $78 stairs rate is per flight of ≤16 steps.
-            (k === "stairs"
-              ? Math.ceil(n / 16) * (model.roomRates.stairs ?? 0)
-              : n * (model.roomRates[k] ?? 0)),
-          0,
-        )
-      : 0;
+    // Since 1 Dec 2026 our stairs count is STEPS (per-step pricing); their
+    // $78 stairs rate is per flight of ≤16 steps. Stairs are ADDITIVE (3 Dec
+    // 2026 fix): a stairs-only roomCounts must not replace the m² area and
+    // silently drop the whole house from their side — rooms replace the
+    // blended $/m² only when actual rooms were counted, stairs always add.
+    let nonStairRoomSum = 0;
+    let stairFlightsTotal = 0;
+    for (const [k, n] of Object.entries(q.roomCounts ?? {})) {
+      if (k === "stairs") stairFlightsTotal = Math.ceil(n / 16) * (model.roomRates.stairs ?? 0);
+      else nonStairRoomSum += n * (model.roomRates[k] ?? 0);
+    }
     // Exact from their room list when rooms were counted; a blended $/m² only
     // when the customer typed a raw area (their calculator has no m² mode).
-    const roomsTotal = roomSum > 0 ? roomSum : q.carpetAreaM2 * model.approxPerM2;
+    const roomsTotal =
+      (nonStairRoomSum > 0 ? nonStairRoomSum : q.carpetAreaM2 * model.approxPerM2) +
+      stairFlightsTotal;
 
     // Their CRM rule (read from booking-config/carpet-calc/booking.js on
     // 19/10/2026): service fee joins the rooms and the SUM is floored at the

@@ -236,7 +236,7 @@ export default function SoftQuote({ kind }: { kind: "lounge" | "rugs" }) {
   const jobMinutes = useMemo(() => estimateJobMinutes(quoteInput), [quoteInput]);
   const electroModel = bfybQ.data?.electro?.model ?? null;
   const competitors = useMemo(
-    () => competitorEstimates(quoteInput, { suburb: travel?.suburb }, bfybModel, electroModel),
+    () => competitorEstimates(quoteInput, { suburb: travel?.suburb, roomCounts: quoteInput.roomCounts }, bfybModel, electroModel),
     [quoteInput, travel, bfybModel, electroModel],
   );
 

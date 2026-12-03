@@ -126,40 +126,49 @@ function estimateBFYB(input: QuoteInput, ctx?: CompareContext, model: BfybModel 
   // their room types, so their price models exactly); an approximation only
   // when they typed a raw m² figure, which their calculator doesn't take.
   let carpet = 0;
-  const roomCounts = ctx?.roomCounts ?? {};
+  // 3 Dec 2026 fix: fall back to the quote's own roomCounts — the panel used
+  // to receive them via ctx only, and SoftQuote never passed them, so the
+  // panel ALWAYS used the approximate $/m² path while the server priced their
+  // side from exact room rates (the two totals drifted).
+  const roomCounts = ctx?.roomCounts ?? input.roomCounts ?? {};
   const roomTotal = Object.values(roomCounts).reduce((s, n) => s + n, 0);
   // Stairs are carpet work even with no m² — per-flight pricing on both
   // sides since 2 Dec 2026.
   const hasCarpetWork = input.carpetAreaM2 > 0 || stairStepsOf(input) > 0;
 
   if (hasCarpetWork) {
-    let roomsTotal = 0;
-    if (roomTotal > 0) {
-      // 2 Dec 2026 fix: our stairs count is STEPS (per-step pricing on our
-      // side); their $78 stairs rate is per flight of ≤16 steps — mirror the
-      // server-side bfybComparableTotal conversion, otherwise 20 steps priced
-      // as 20 × $78 on their side and the panel showed a fantasy $1,000+.
-      roomsTotal = Object.entries(roomCounts).reduce(
-        (s, [key, n]) => s + (key === "stairs" ? Math.ceil(n / 16) : n) * (BFYB.roomRates[key] ?? 0),
-        0,
-      );
-      const stepCount = roomCounts.stairs ?? 0;
-      const roomOnly = roomTotal - stepCount;
-      const what =
-        stepCount > 0
-          ? `${roomOnly > 0 ? `${roomOnly} room${roomOnly > 1 ? "s" : ""}/areas + ` : ""}${stepCount} carpeted step${stepCount > 1 ? "s" : ""}`
-          : `${roomTotal} room${roomTotal > 1 ? "s" : ""}/areas`;
-      lines.push({
-        label: `Carpet — ${what} at their room rates`,
-        amount: roomsTotal,
-      });
+    // 3 Dec 2026: stairs are ADDITIVE, mirroring bfybComparableTotal — rooms
+    // replace the blended area only when non-stair rooms were counted; a
+    // stairs-only roomCounts must not swallow the typed m².
+    const stepCount = roomCounts.stairs ?? 0;
+    const nonStairRooms = roomTotal - stepCount;
+    let roomsTotal: number;
+    let stairFlightsTotal = 0;
+    if (stepCount > 0) stairFlightsTotal = Math.ceil(stepCount / 16) * (BFYB.roomRates.stairs ?? 0);
+    if (nonStairRooms > 0) {
+      roomsTotal =
+        Object.entries(roomCounts).reduce(
+          (s, [key, n]) => (key === "stairs" ? s : s + n * (BFYB.roomRates[key] ?? 0)),
+          0,
+        ) + stairFlightsTotal;
     } else {
-      roomsTotal = Math.round(input.carpetAreaM2 * BFYB.approxPerM2);
-      lines.push({
-        label: `Carpet ~${input.carpetAreaM2} m² at their room rates (approx)`,
-        amount: roomsTotal,
-      });
+      // No early rounding — bfybComparableTotal (server, drives the actual
+      // price beat) rounds once at the end; rounding here first drifted the
+      // panel $1 off the server's figure at some areas.
+      roomsTotal = input.carpetAreaM2 * BFYB.approxPerM2 + stairFlightsTotal;
     }
+    const what =
+      nonStairRooms > 0
+        ? stepCount > 0
+          ? `${nonStairRooms} room${nonStairRooms > 1 ? "s" : ""}/areas + ${stepCount} carpeted step${stepCount > 1 ? "s" : ""}`
+          : `${nonStairRooms} room${nonStairRooms > 1 ? "s" : ""}/areas`
+        : stepCount > 0
+          ? `${stepCount} carpeted step${stepCount > 1 ? "s" : ""}${input.carpetAreaM2 > 0 ? ` + ~${input.carpetAreaM2} m² (approx)` : ""}`
+          : `~${input.carpetAreaM2} m² (approx)`;
+    lines.push({
+      label: `Carpet — ${what} at their room rates`,
+      amount: Math.round(roomsTotal),
+    });
     lines.push({ label: "Service fee", amount: BFYB.base });
 
     // Their rule (re-verified from their live booking.js on 19/10/2026): the
