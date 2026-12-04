@@ -30,6 +30,7 @@ import {
   rugPickupTravelFee,
   RUG_SIZES,
   firstNameOf,
+  phoneOk,
   type BookingDetails,
   type ConfirmBy,
   type LoungeItem,
@@ -273,8 +274,27 @@ export default function SoftQuote({ kind }: { kind: "lounge" | "rugs" }) {
     payment: payment !== null,
   } as Record<(typeof sectionKeys)[number], boolean>;
 
+  // 5 Dec 2026 (customer on /lounge couldn't book — "kept asking for my name
+  // and details"): the old where-message lumped address + contact together,
+  // so an address that was typed but never TAPPED in the list read as
+  // "re-enter your name" and looped her forever. Name the exact gaps now.
+  const contactGaps: string[] = [];
+  if (!contact.firstName.trim()) contactGaps.push("first name");
+  if (!contact.lastName.trim()) contactGaps.push("last name");
+  if (!/\S+@\S+\.\S+/.test(contact.email)) contactGaps.push("email");
+  if (!phoneOk(contact.phone)) contactGaps.push("phone");
+  const whereGaps: string[] = [];
+  if (travel === null)
+    whereGaps.push(
+      contactGaps.length === 0
+        ? "your address — tap it in the list under the address box so we can work out the travel"
+        : "your address (tap it in the list)",
+    );
+  whereGaps.push(...contactGaps);
+  const whereMissing = whereGaps.join(" · ");
+
   const missingByKey: Record<(typeof sectionKeys)[number], string> = {
-    where: "your address, name, phone and email",
+    where: whereMissing,
     items: copy.missingItems,
     ...(isRugs ? {} : { extras: "" }),
     when: isRugs
