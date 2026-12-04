@@ -65,7 +65,7 @@ const COPY = {
       </>
     ),
     empty: "Add a lounge or mattress and your price builds here.",
-    missingItems: "at least one lounge or mattress",
+    missingItems: "your lounges or mattresses — add at least one in Step 2",
   },
   rugs: {
     title: "Rug Pick-Up & Clean.",
@@ -86,7 +86,7 @@ const COPY = {
       </>
     ),
     empty: "Pick your rug sizes and your price builds here.",
-    missingItems: "at least one rug",
+    missingItems: "your rugs — pick at least one size in Step 2",
   },
 } as const;
 
@@ -293,14 +293,30 @@ export default function SoftQuote({ kind }: { kind: "lounge" | "rugs" }) {
   whereGaps.push(...contactGaps);
   const whereMissing = whereGaps.join(" · ");
 
+  // When-section gaps, named one by one (5 Dec 2026 pm, Benji: customers were
+  // told to "add their name" when the real blocker was the rug pickup spot —
+  // the lumped message never said WHICH detail was missing). Each gap says
+  // the exact fix.
+  const whenGaps: string[] = [];
+  if (isRugs) {
+    if (!whenFlexible && whenDate === null)
+      whenGaps.push("a pickup day (or tap 'call me to arrange')");
+    if (pickupPlan === null)
+      whenGaps.push('how we\'ll collect the rugs — tap "We\'ll leave them out for you" or "Someone will be home"');
+    else if (pickupPlan === "leave-out" && pickupSpot.trim().length === 0)
+      whenGaps.push('where you\'re leaving the rugs — type it in the "Where exactly?" box (e.g. front porch, under the carport)');
+  } else {
+    if (!whenFlexible && whenDate === null)
+      whenGaps.push("a day (or tap 'call me to arrange')");
+    else if (!whenFlexible && whenSlot === null)
+      whenGaps.push("a time slot");
+  }
   const missingByKey: Record<(typeof sectionKeys)[number], string> = {
     where: whereMissing,
     items: copy.missingItems,
     ...(isRugs ? {} : { extras: "" }),
-    when: isRugs
-      ? "a pickup day (or 'call me to arrange') and where we'll collect the rugs"
-      : "a day and time (or 'call me to arrange')",
-    payment: "how you'd like to pay",
+    when: whenGaps.join(" · "),
+    payment: "how you'd like to pay — tap one of the payment options",
   } as Record<(typeof sectionKeys)[number], string>;
 
   const allValid = sectionKeys.every((k) => validByKey[k]);
