@@ -387,6 +387,18 @@ export default function Quote({
   const savingsBaseFor = (_c: (typeof competitors)[number]): number | null =>
     breakdown.cleaningTotal;
 
+  // 4 Dec 2026 (Benji: "when competitors are cheaper than us we don't show
+  // their price comparison"): only competitors we UNDERCUT appear in the
+  // panel — a cheaper competitor's row never renders, and when no one is
+  // dearer the whole "Their price for the same job" panel stays hidden.
+  const dearerComps = useMemo(
+    () =>
+      competitors.filter(
+        (c) => c.total !== null && (c.total as number) - c.travelAmount > breakdown.cleaningTotal,
+      ),
+    [competitors, breakdown],
+  );
+
   // One-line version of the competitor panel for the sticky mobile bar —
   // rides the bottom of the screen while you build your rooms (20 Nov 2026,
   // Benji: "the comparison slides down the page as you work"). Same maths
@@ -1111,7 +1123,7 @@ export default function Quote({
                 )}
               </div>
 
-              {!breakdown.isEmpty && (
+              {!breakdown.isEmpty && dearerComps.length > 0 && (
                 <div className="mt-4 border-[1.5px] border-charcoal bg-background">
                   <div className="border-b-[1.5px] border-charcoal bg-creamlight px-5 py-3">
                     <p className="text-sm font-bold uppercase tracking-widest text-charcoal">
@@ -1119,7 +1131,7 @@ export default function Quote({
                     </p>
                   </div>
                   <div className="space-y-4 px-5 py-4">
-                    {competitors.filter((c) => c.total !== null).map((c) => {
+                    {dearerComps.map((c) => {
                       const base = savingsBaseFor(c);
                       const saves =
                         c.total !== null && base !== null && c.total - c.travelAmount > base

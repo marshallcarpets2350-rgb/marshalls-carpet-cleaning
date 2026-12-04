@@ -733,7 +733,11 @@ export default function SoftQuote({ kind }: { kind: "lounge" | "rugs" }) {
                 </div>
               </div>
 
-              {!isRugs && !breakdown.isEmpty && (
+              {/* 4 Dec 2026 (Benji: "when competitors are cheaper than us we
+                  don't show their price comparison") — only competitors we
+                  undercut render; if none are dearer the panel stays hidden. */}
+              {!isRugs && !breakdown.isEmpty &&
+                competitors.some((c) => c.total !== null && (c.total as number) - c.travelAmount > breakdown.cleaningTotal) && (
                 <div className="mt-4 border-[1.5px] border-charcoal bg-background">
                   <div className="border-b-[1.5px] border-charcoal bg-creamlight px-5 py-3">
                     <p className="text-sm font-bold uppercase tracking-widest text-charcoal">
@@ -741,7 +745,9 @@ export default function SoftQuote({ kind }: { kind: "lounge" | "rugs" }) {
                     </p>
                   </div>
                   <div className="space-y-4 px-5 py-4">
-                    {competitors.filter((c) => c.total !== null).map((c) => {
+                    {competitors
+                      .filter((c) => c.total !== null && (c.total as number) - c.travelAmount > breakdown.cleaningTotal)
+                      .map((c) => {
                       // Compare the two numbers on the page: their displayed
                       // total (ex-travel) vs our displayed final total. Items
                       // they don't publish (e.g. mattresses) just aren't in
