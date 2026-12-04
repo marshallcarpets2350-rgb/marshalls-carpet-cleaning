@@ -18,6 +18,11 @@ export interface TravelResult {
   /** True when we matched the street but not the exact house number —
    *  the distance/fee is close but not guaranteed. */
   estimated?: boolean;
+  /** 5 Dec 2026: customer used the "can't find it — use what I typed" path
+   *  (brand-new estates can be missing from every lookup — Lillian McKenzie,
+   *  29 Campbell Parade, lost a booking over this). Address is accepted as
+   *  typed, travel fee $0 online, we confirm the spot + fee when we call. */
+  manual?: boolean;
 }
 
 interface Props {
@@ -417,7 +422,17 @@ export default function AddressField({ value, onChange }: Props) {
         </ul>
       )}
 
-      {value && !value.outOfRange && (
+      {value && !value.outOfRange && value.manual && (
+        <div className="mt-3 border-[1.5px] border-forest bg-mintlight p-4" role="status">
+          <p className="font-semibold text-charcoal">
+            Got it — <strong>{value.addressLabel}</strong>. We couldn't measure the drive
+            for this one (it's likely too new for the maps), so we'll confirm the exact
+            spot and any travel fee when we call to lock in your day.
+          </p>
+        </div>
+      )}
+
+      {value && !value.outOfRange && !value.manual && (
         <div className="mt-3 border-[1.5px] border-forest bg-mintlight p-4" role="status">
           <p className="font-semibold text-charcoal">
             {value.km !== null && value.km > 0.5 ? (
@@ -473,7 +488,7 @@ export default function AddressField({ value, onChange }: Props) {
         </p>
       )}
 
-      {(failed || (!value && query.length >= 4 && !searching && suggestions.length === 0)) && (
+      {!value && (failed || (query.length >= 4 && !searching && suggestions.length === 0)) && (
         <div className="mt-3">
           <p className="text-sm font-semibold text-charcoal/80">
             Can't find it? Pick your nearest town instead:
@@ -490,6 +505,31 @@ export default function AddressField({ value, onChange }: Props) {
               </button>
             ))}
           </div>
+          {query.trim().length >= 6 && (
+            <button
+              type="button"
+              onClick={() => {
+                skipNextSearch.current = true;
+                const typed = query.trim();
+                const townGuess =
+                  ["Armidale", ...FALLBACK_TOWNS.map((t) => t.name)].find((n) =>
+                    typed.toLowerCase().includes(n.toLowerCase()),
+                  ) ?? "";
+                onChange({
+                  addressLabel: typed,
+                  suburb: townGuess,
+                  km: null,
+                  fee: 0,
+                  outOfRange: false,
+                  source: "fallback",
+                  manual: true,
+                });
+              }}
+              className="mt-3 block w-full border-[1.5px] border-forest bg-mintlight px-4 py-3 text-left text-sm font-bold text-forest hover:bg-mintlight/60"
+            >
+              Can't find it? Use "{query.trim()}" anyway — we'll confirm the address when we call
+            </button>
+          )}
         </div>
       )}
     </div>
