@@ -7,6 +7,12 @@ export type MattressSize = "single" | "double" | "queen" | "king";
 export type MaintenancePlan = "none" | "two";
 
 export const RATES = {
+  // 4 Dec 2026 (owner call — "bump up our prices 10% plus minimum
+  // charge to $180 until we hit the GST mark"): 10% rise across the
+  // whole rate card ahead of GST registration (rolling 12-month
+  // turnover ~$56k, crossing $75k ~Feb 2027). Customers see ONE rise
+  // now; at registration the same prices simply become GST-inclusive.
+  // Flood rates (FLOOD_RATES) unchanged — insurer work stays as-is.
   carpet: {
     // Stepped standard rate — the bigger the house, the cheaper the metre:
     //   $4.00/m² for the first 40m², $3.80 to 60m², $3.60 to 80m²,
@@ -30,12 +36,12 @@ export const RATES = {
     // mattresses, rugs, travel and the $150 minimum all unchanged.
     // Seasonal promos (below) then take 10% off at the quiet times of year.
     tiers: [
-      { upTo: 40, perM2: 3.99 },
-      { upTo: 60, perM2: 3.8 },
-      { upTo: 80, perM2: 3.61 },
-      { upTo: Infinity, perM2: 3.7 },
+      { upTo: 40, perM2: 4.39 },
+      { upTo: 60, perM2: 4.18 },
+      { upTo: 80, perM2: 3.97 },
+      { upTo: Infinity, perM2: 4.07 },
     ] as { upTo: number; perM2: number }[],
-    perM2: { light: 3.99, medium: 4.39, heavy: 7.38 } as Record<Dirtiness, number>, // display only
+    perM2: { light: 4.39, medium: 4.83, heavy: 8.12 } as Record<Dirtiness, number>, // display only
     multiplier: { light: 1, medium: 1.1, heavy: 1.85 } as Record<Dirtiness, number>,
     // 2 Dec 2026 (owner call — "we aren't making enough on stairs; we should
     // be 15% under their total"): stairs now price PER FLIGHT of up to 16
@@ -46,16 +52,16 @@ export const RATES = {
     // under at every count — mirroring the flight can. Scales with the
     // clean-level multiplier (deep 66×1.1 = $72.60 vs their 78×1.3 = $101.40
     // — still 28% under).
-    stairsPerFlight: 66,
+    stairsPerFlight: 73,
   },
-  minimumCharge: 150, // BFYB's minimum callout is $289 (trialled $175 briefly on 18 Nov 2026, owner reverted same day — keep $150)
+  minimumCharge: 180, // 4 Dec 2026: $150 → $180 with the 10% GST-prep rise (owner call). BFYB's minimum callout is $289
   lounge: {
-    perSeat: { light: 60, medium: 69, heavy: 79 } as Record<Dirtiness, number>, // BFYB: $97/seat flat. Light $63→$60 on 18 Nov 2026 (owner call) — round marketable number, keeps every lounge 15%+ under BOTH BFYB and Electrodry.
-    reclinerPerSeat: 16,
+    perSeat: { light: 66, medium: 76, heavy: 87 } as Record<Dirtiness, number>, // BFYB: $97/seat flat. Light $63→$60 on 18 Nov 2026 (owner call) — round marketable number, keeps every lounge 15%+ under BOTH BFYB and Electrodry.
+    reclinerPerSeat: 18,
   },
   mattress: {
     // 29 Nov 2026 (owner call — "build all of it"): queen $95 → $105.
-    base: { single: 63, double: 84, queen: 105, king: 116 } as Record<
+    base: { single: 69, double: 92, queen: 116, king: 128 } as Record<
       MattressSize,
       number
     >,
@@ -72,35 +78,35 @@ export const RATES = {
   // 21 Nov 2026 (owner call): 5% off carpet stain fees with the carpet
   // price cut — $72/$47/$30/$47 → $68/$45/$29/$45 (whole dollars).
   stainCauseFee: {
-    "pet-urine": 68,
-    "food-drink": 45,
-    "mud-traffic": 29,
-    "not-sure": 45,
+    "pet-urine": 75,
+    "food-drink": 50,
+    "mud-traffic": 32,
+    "not-sure": 50,
   } as Record<StainType, number>,
   extras: {
     // Kept for the BFYB comparison maths (their calculator still sells these
     // as add-ons; ours are either included free or priced into the quote).
-    stainPackage: 32, // BFYB extra stain removal product $39/job
-    enzymePreSpray: 39, // BFYB anti-microbial treatment $39/job
-    preVacuumPerRoom: 10, // BFYB pre-vacuum $17/room — ours is FREE on every clean
+    stainPackage: 35, // BFYB extra stain removal product $39/job
+    enzymePreSpray: 43, // BFYB anti-microbial treatment $39/job
+    preVacuumPerRoom: 11, // BFYB pre-vacuum $17/room — ours is FREE on every clean
   },
   // 29 Nov 2026 (owner call — "build all of it"): the full pet odour & urine
   // treatment, per room. His ad-hoc price since 1 Oct 2026 ("carpet pet
   // spray $150 minimum, each additional room $50"). BFYB sell nothing like
   // it — their only pet answer is the $39 anti-microbial — so it stays OUT
   // of the undercut comparison. Selecting it includes the enzyme pre-spray.
-  petTreatment: { firstRoom: 150, extraRoom: 50 },
+  petTreatment: { firstRoom: 165, extraRoom: 55 },
   // 1 Dec 2026 (Benji: "more pet stains add to more restorations clean") —
   // HEAVY tier for repeat marking / several stains / a smell that lingers
   // in a room: more enzyme, extra flush passes, longer dwell — priced like
   // the heavier restoration-grade work it is. $250/$75 are STARTING figures
   // — owner to confirm/adjust in Settings. (Rooms soaked through to the
   // underlay stay unpriced online — quoted on site as restoration work.)
-  petTreatmentHeavy: { firstRoom: 250, extraRoom: 75 },
+  petTreatmentHeavy: { firstRoom: 275, extraRoom: 83 },
   // Carpet protection (stain shield), per room, applied after the clean.
   // $35/room is a STARTING figure — owner to confirm/adjust in Settings.
   // BFYB publish no protection product, so it stays out of the comparison.
-  protection: { perRoom: 35 },
+  protection: { perRoom: 39 },
   rug: {
     // Rug pick-up & clean service — collected Thu/Fri 3–5pm, back Monday.
     bulkCount: 3, // this many rugs or more…
@@ -108,15 +114,15 @@ export const RATES = {
   },
   travel: {
     freeRadiusKm: 0, // no free radius — travel is charged from Armidale itself outward
-    perKmEachWay: 1.0, // $ per km each way outside Armidale
+    perKmEachWay: 1.1, // $ per km each way outside Armidale
     maxServiceKm: 120, // beyond this: call for a quote
     // Rug-only pickup runs: a straight $1/km from Armidale for the full
     // trip, rounded up to the nearest $5 (the town flats don't apply to it).
-    rugPerKm: 1.0,
+    rugPerKm: 1.1,
     // Flat travel for the towns priced by hand — all under BFYB's flat
     // surcharges (Uralla $57, Guyra $91, Walcha $143). Armidale itself is
     // free; everywhere else stays per-km.
-    flatByTown: { armidale: 0, uralla: 32, guyra: 48, walcha: 126 } as Record<string, number>,
+    flatByTown: { armidale: 0, uralla: 35, guyra: 53, walcha: 139 } as Record<string, number>,
   },
   // $10 off every full $150 of the clean — stacks with other discounts.
   volumeDiscount: { every: 150, off: 10 },
@@ -693,11 +699,11 @@ export const RUG_SIZES: {
   area: string;
   price: number;
 }[] = [
-  { id: "xs", label: "Extra Small", area: "up to 1.5 m²", price: 35 },
-  { id: "s", label: "Small", area: "up to 2.5 m²", price: 45 },
-  { id: "m", label: "Medium", area: "up to 4 m²", price: 65 },
-  { id: "l", label: "Large", area: "up to 6 m²", price: 85 },
-  { id: "xl", label: "Extra Large", area: "over 6 m²", price: 100 },
+  { id: "xs", label: "Extra Small", area: "up to 1.5 m²", price: 39 },
+  { id: "s", label: "Small", area: "up to 2.5 m²", price: 50 },
+  { id: "m", label: "Medium", area: "up to 4 m²", price: 72 },
+  { id: "l", label: "Large", area: "up to 6 m²", price: 94 },
+  { id: "xl", label: "Extra Large", area: "over 6 m²", price: 110 },
 ];
 
 // ---------------------------------------------------------------------------
