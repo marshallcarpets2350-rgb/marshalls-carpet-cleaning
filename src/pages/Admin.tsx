@@ -1451,19 +1451,23 @@ export default function Admin() {
                       <p className="font-display text-2xl font-black text-forest">
                         {clockLabel(j.startMin)} – {clockLabel(j.endMin)}
                       </p>
-                      <p className="text-sm font-bold text-charcoal">
-                        {money(j.total)}
+                      <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-charcoal">
+                        {/* 5 Dec 2026 (Benji): price as a highlighted chip so
+                            what each job is worth jumps off the run sheet. */}
+                        <span className="border-[1.5px] border-charcoal bg-[#C5E3F8] px-2.5 py-1 font-display text-lg font-black text-charcoal offset-shadow-sm">
+                          {money(j.total)}
+                        </span>
                         {j.paidOnline || j.paidOfflineAt
-                          ? " · paid ✓"
+                          ? "paid ✓"
                           : j.payment === "invoice"
-                            ? " · invoice after"
+                            ? "invoice after"
                             : j.payment === "payid"
-                              ? " · PayID"
+                              ? "PayID"
                               : j.payment === "bank-transfer"
-                                ? " · bank transfer"
+                                ? "bank transfer"
                                 : j.payment === "pay-now"
-                                  ? " · paying online"
-                                  : " · pay on the day"}
+                                  ? "paying online"
+                                  : "pay on the day"}
                       </p>
                     </div>
                     <p className="mt-1 text-lg font-bold text-charcoal">
@@ -1527,7 +1531,10 @@ export default function Admin() {
               {d.pickups.map((p) => (
                 <li key={p.id}>
                   <ServiceDots kinds={["rug"]} /> <strong>{p.name}</strong> ({p.ref}) — {p.rugs} · {p.where} ·{" "}
-                  <a href={`tel:${p.phone}`} className="font-semibold text-forest">{p.phone}</a>
+                  <a href={`tel:${p.phone}`} className="font-semibold text-forest">{p.phone}</a>{" "}
+                  <span className="inline-block border-[1.5px] border-charcoal bg-[#C5E3F8] px-2 py-0.5 font-display text-base font-black text-charcoal">
+                    {money(p.total)}{p.paid ? " · paid ✓" : ""}
+                  </span>
                   <span className="block pl-4 text-charcoal/60">
                     Collection: {p.collection}{p.note ? ` · Note: ${p.note}` : ""}
                   </span>

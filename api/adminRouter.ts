@@ -2475,7 +2475,10 @@ export const adminRouter = createRouter({
         status: string;
       };
       const jobs: Job[] = [];
-      const pickups: { id: number; ref: string; name: string; phone: string; where: string; rugs: string; collection: string; note: string }[] = [];
+      // 5 Dec 2026 (Benji): rug pickups now carry their price + paid flag so
+      // the run sheet can highlight what each customer is worth, same as the
+      // normal job cards.
+      const pickups: { id: number; ref: string; name: string; phone: string; where: string; rugs: string; collection: string; note: string; total: number; paid: boolean }[] = [];
       for (const row of rows) {
         const b = parseBooking(row as never) ;
         if (!b || b.preferredDate !== input.date) continue;
@@ -2504,6 +2507,8 @@ export const adminRouter = createRouter({
             rugs: serviceSummary(q.input, true),
             collection,
             note: b.notes ?? "",
+            total: row.total,
+            paid: row.paidOnline || row.paidOfflineAt !== null,
           });
           continue;
         }
