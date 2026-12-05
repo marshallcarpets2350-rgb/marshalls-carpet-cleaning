@@ -1370,7 +1370,23 @@ function NewVisitModal({ id, visitNumber, areas, address, existing, canFinish, o
       }
       onClose();
     },
-    onError: (e) => setErr(e.message),
+    onError: async (e) => {
+      // 6 Dec 2026 (Robert's visit-1 save): a hiccup AFTER the server save
+      // (the refresh, not the write) can surface here as a raw TypeError —
+      // his visit HAD saved, but the red text read like it was lost, which
+      // invites a double-log. Re-read the visits first: if this one actually
+      // landed, treat it as the success it is and close quietly.
+      try {
+        const list = await utils.admin.floodVisits.fetch({ id });
+        if (!existing && Array.isArray(list) && list.length >= visitNumber) {
+          await utils.admin.floodVisits.invalidate({ id });
+          await utils.admin.floodReportData.invalidate({ id });
+          onClose();
+          return;
+        }
+      } catch { /* fall through to the real error */ }
+      setErr(e.message);
+    },
   });
   const jobDone = trpc.admin.floodJobDone.useMutation({
     onSuccess: async () => {
