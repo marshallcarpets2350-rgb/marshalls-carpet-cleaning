@@ -10,6 +10,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { loadSmtpConfig, isSmtpConfigured, sendMail } from "./mailer";
 import { getSetting, getSettings } from "./queries/settings";
+import { getDb } from "./queries/connection";
+import { leads } from "@db/schema";
 import { BUSINESS } from "@contracts/rates";
 
 const SMS_WEBHOOK_URL = "https://marshallscarpetcleaning.com.au/api/twilio/inbound";
@@ -33,6 +35,21 @@ export function validTwilioSignature(
   const a = Buffer.from(expected);
   const b = Buffer.from(signature);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Match an inbound number to a past/current client's name so Benji sees WHO
+ *  replied, not just a bare number (8 Dec 2026). Compares on trailing digits
+ *  so stored formats ("0427…", "+61 427 …", "610427…") all match. */
+async function nameForPhone(e164: string): Promise<string | null> {
+  const digits = e164.replace(/\D/g, "");
+  if (digits.length < 8) return null;
+  const tail = digits.slice(-9);
+  const rows = await getDb().select({ name: leads.name, phone: leads.phone }).from(leads);
+  for (const r of rows) {
+    const p = (r.phone ?? "").replace(/\D/g, "");
+    if (p.length >= 8 && p.slice(-9) === tail) return r.name;
+  }
+  return null;
 }
 
 export async function handleInboundSms(req: Request): Promise<Response> {
@@ -60,7 +77,14 @@ export async function handleInboundSms(req: Request): Promise<Response> {
     });
   }
 
-  const fwdText = `${wantsOut ? "🚫 STOP" : "💬 Reply"} from ${from}:\n${body || "(empty / media only)"}${
+  let who = from;
+  try {
+    const name = await nameForPhone(from);
+    if (name) who = `${name} (${from})`;
+  } catch (err) {
+    console.error("Name lookup failed:", err);
+  }
+  const fwdText = `${wantsOut ? "🚫 STOP" : "💬 Reply"} from ${who}:\n${body || "(empty / media only)"}${
     wantsOut ? "\n\nTake this number off future bulk sends." : "\n\nText them back from your own phone."}`;
   let forwarded = false;
   try {
