@@ -23,6 +23,10 @@ app.post("/api/twilio/inbound", async (c) => {
   const { handleInboundSms } = await import("./twilioInbound");
   return handleInboundSms(c.req.raw);
 });
+app.post("/api/twilio/voice", async (c) => {
+  const { handleInboundVoice } = await import("./twilioInbound");
+  return handleInboundVoice(c.req.raw);
+});
 
 app.all("/api/*", (c) => c.json({ error: "Not Found" }, 404));
 
