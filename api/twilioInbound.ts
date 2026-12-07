@@ -1,14 +1,15 @@
 /**
  * Inbound SMS from the business Twilio number (7 Dec 2026, Benji): customers
  * can reply to any confirmation/reminder/review text — Twilio POSTs the
- * message here and it lands in the owner's inbox as an email within seconds.
- * Replies are answered from Benji's own phone; nothing is auto-sent back
- * (empty TwiML). Twilio's request signature is checked against the stored
- * auth token so randoms can't post fake "customer texts" into his inbox.
+ * message here and it's forwarded to Benji's own mobile as a text within
+ * seconds (email fallback if the text ever fails). Replies are answered from
+ * Benji's own phone; nothing is auto-sent back (empty TwiML). Twilio's
+ * request signature is checked against the stored auth token so randoms
+ * can't post fake "customer texts" to his phone.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { loadSmtpConfig, isSmtpConfigured, sendMail } from "./mailer";
-import { getSetting } from "./queries/settings";
+import { getSetting, getSettings } from "./queries/settings";
 import { BUSINESS } from "@contracts/rates";
 
 const SMS_WEBHOOK_URL = "https://marshallscarpetcleaning.com.au/api/twilio/inbound";
@@ -50,14 +51,47 @@ export async function handleInboundSms(req: Request): Promise<Response> {
   const body = (params.Body ?? "").trim();
   const stopWords = /^\s*(stop|unsubscribe|opt\s*out|cancel)\s*[.!]?\s*$/i;
   const wantsOut = stopWords.test(body);
+  // Benji's own replies back to the Twilio number would loop straight back to
+  // him — drop them quietly (still 200 so Twilio doesn't retry).
+  if (from === FORWARD_TO) {
+    return new Response('<?xml version="1.0" encoding="UTF-8"?><Response></Response>', {
+      status: 200,
+      headers: { "Content-Type": "text/xml" },
+    });
+  }
 
+  const fwdText = `${wantsOut ? "🚫 STOP" : "💬 Reply"} from ${from}:\n${body || "(empty / media only)"}${
+    wantsOut ? "\n\nTake this number off future bulk sends." : "\n\nText them back from your own phone."}`;
+  let forwarded = false;
   try {
-    const smtp = await loadSmtpConfig();
-    if (isSmtpConfigured(smtp) && from) {
-      const subject = wantsOut
-        ? `🚫 STOP text from ${from} — take them off bulk sends`
-        : `💬 Customer text reply from ${from}`;
-      const text = `A customer replied to your Marshall's text number (0489 981 525).
+    const t = await getSettings(["twilio_sid", "twilio_token", "twilio_from"]);
+    if (t.twilio_sid && t.twilio_token && t.twilio_from && from) {
+      const resp = await fetch(
+        `https://api.twilio.com/2010-04-01/Accounts/${t.twilio_sid}/Messages.json`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Basic ${Buffer.from(`${t.twilio_sid}:${t.twilio_token}`).toString("base64")}`,
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({ To: FORWARD_TO, From: t.twilio_from, Body: fwdText }),
+        },
+      );
+      if (!resp.ok) throw new Error(`Twilio ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
+      forwarded = true;
+    }
+  } catch (err) {
+    console.error("Inbound SMS→mobile forward failed:", err);
+  }
+  if (!forwarded) {
+    // Fallback: never lose a customer reply — land it in the owner's inbox.
+    try {
+      const smtp = await loadSmtpConfig();
+      if (isSmtpConfigured(smtp) && from) {
+        const subject = wantsOut
+          ? `🚫 STOP text from ${from} — take them off bulk sends`
+          : `💬 Customer text reply from ${from}`;
+        const text = `A customer replied to your Marshall's text number (0489 981 525).
 
 From: ${from}
 Message:
@@ -68,10 +102,11 @@ ${wantsOut
   : "To reply, just text them from your own phone like normal."}
 
 — forwarded automatically by the website`;
-      await sendMail(smtp, BUSINESS.email, subject, text);
+        await sendMail(smtp, BUSINESS.email, subject, text);
+      }
+    } catch (err) {
+      console.error("Inbound SMS email fallback failed:", err);
     }
-  } catch (err) {
-    console.error("Inbound SMS forward failed:", err);
   }
 
   // Empty TwiML — acknowledge, no auto-reply to the customer.
