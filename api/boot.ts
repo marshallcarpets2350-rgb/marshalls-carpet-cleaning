@@ -17,6 +17,13 @@ app.use("/api/trpc/*", async (c) => {
     createContext,
   });
 });
+// 7 Dec 2026 (Benji): customers replying to the business text number land
+// here and get forwarded to the owner's inbox — see api/twilioInbound.ts.
+app.post("/api/twilio/inbound", async (c) => {
+  const { handleInboundSms } = await import("./twilioInbound");
+  return handleInboundSms(c.req.raw);
+});
+
 app.all("/api/*", (c) => c.json({ error: "Not Found" }, 404));
 
 // Gallery photos live in the database (host filesystems are ephemeral).
