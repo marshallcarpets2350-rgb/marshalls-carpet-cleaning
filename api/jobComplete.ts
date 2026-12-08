@@ -86,7 +86,12 @@ export async function sendJobCompleteFor(leadId: number): Promise<JobCompleteRes
       lead,
       jobCompleteEmail(lead, payUrl, reviewUrl, receiptAttached),
       jobCompleteSms(lead, reviewUrl),
-      { html: jobCompleteEmailHtml(lead, payUrl, reviewUrl, receiptAttached), attachments: pdfs },
+      {
+        html: jobCompleteEmailHtml(lead, payUrl, reviewUrl, receiptAttached),
+        attachments: pdfs,
+        // Review ask rides as an MMS with the branded graphic (flat US$0.35).
+        mediaUrl: "https://marshallscarpetcleaning.com.au/mms/review-ask.jpg",
+      },
     );
 
     const stamps: Partial<{ receiptSentAt: Date; invoiceSentAt: Date }> = {};

@@ -1923,7 +1923,9 @@ export async function isSmsConfigured(): Promise<boolean> {
   return (await loadTwilio()) !== null;
 }
 
-async function sendSms(config: TwilioConfig, to: string, body: string): Promise<void> {
+async function sendSms(config: TwilioConfig, to: string, body: string, mediaUrl?: string): Promise<void> {
+  const params = new URLSearchParams({ To: to, From: config.from, Body: body });
+  if (mediaUrl) params.set("MediaUrl", mediaUrl); // MediaUrl upgrades the text to MMS
   const resp = await fetch(
     `https://api.twilio.com/2010-04-01/Accounts/${config.sid}/Messages.json`,
     {
@@ -1932,7 +1934,7 @@ async function sendSms(config: TwilioConfig, to: string, body: string): Promise<
         Authorization: `Basic ${Buffer.from(`${config.sid}:${config.token}`).toString("base64")}`,
         "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: new URLSearchParams({ To: to, From: config.from, Body: body }),
+      body: params,
     },
   );
   if (!resp.ok) throw new Error(`Twilio ${resp.status}: ${(await resp.text()).slice(0, 200)}`);
@@ -1955,7 +1957,7 @@ export async function deliver(
   lead: LeadRow,
   email: { subject: string; text: string },
   sms: string,
-  opts?: { attachTerms?: boolean; html?: string; attachments?: MailAttachment[] },
+  opts?: { attachTerms?: boolean; html?: string; attachments?: MailAttachment[]; mediaUrl?: string },
 ): Promise<SendResult> {
   const b = parseBooking(lead);
   const pref = b?.confirmBy ?? "either";
@@ -1995,7 +1997,7 @@ export async function deliver(
     const twilio = await loadTwilio();
     if (twilio) {
       try {
-        await sendSms(twilio, toAuMobile(lead.phone), sms);
+        await sendSms(twilio, toAuMobile(lead.phone), sms, opts?.mediaUrl);
         result.smsSent = true;
       } catch (err) {
         notes.push(`SMS failed (${String(err).slice(0, 120)})`);
