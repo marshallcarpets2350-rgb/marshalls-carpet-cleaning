@@ -1,6 +1,7 @@
 // Post-job follow-up timer — the single job-complete email goes out in one
 // batch at 5:00 PM on the job day (a job still running past 5 gets theirs at
-// its own finish time), and the job flips to completed on the board. That one
+// its own finish time), and the job ticks itself off — completed + finishedAt,
+// so it leaves the Jobs board for Awaiting payment / Done on its own. That one
 // email carries everything: job summary + receipt (paid) or invoice with
 // card/PayID options (unpaid) + the review ask (owner call 10 Nov 2026).
 // Rug pickups are skipped: their "done" moment is the return delivery days
@@ -58,12 +59,18 @@ async function sendDueFollowUps(): Promise<void> {
     if (!due) continue;
 
     // One email for everyone — paid get their receipt in it, unpaid get the
-    // invoice with card/PayID options; both get the review ask.
+    // invoice with card/PayID options; both get the review ask. finishedAt is
+    // stamped too (9 Dec 2026, Benji: "auto ticks off and moves to the done
+    // page") — the Jobs board and the money pages key off finishedAt, so
+    // without it the job sat in the tick-off list until Benji ticked it by
+    // hand even though the thank-you had already gone. The manual tick's
+    // "paid or invoiced" guard is satisfied here: sendJobCompleteFor sends
+    // the invoice for unpaid jobs before we stamp.
     const res = await sendJobCompleteFor(row.id);
     console.log(`Job-complete for MCC-${row.id}: ${res.emailSent ? "email " : ""}${res.smsSent ? "SMS " : ""}${res.detail}`);
     await db
       .update(leads)
-      .set({ followUpSentAt: new Date(), status: "completed" })
+      .set({ followUpSentAt: new Date(), status: "completed", finishedAt: new Date() })
       .where(eq(leads.id, row.id));
   }
 }
