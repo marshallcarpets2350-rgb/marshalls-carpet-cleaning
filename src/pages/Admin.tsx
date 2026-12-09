@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { Fragment, useRef, useState, type ChangeEvent } from "react";
 import { Link } from "react-router";
 import { trpc } from "@/providers/trpc";
 import FloodReports from "@/pages/admin/FloodReports";
@@ -3239,8 +3239,24 @@ export default function Admin() {
       );
     };
     // Most overdue first; jobs with no due date sink to the bottom, oldest
-    // ticked-off first within each group.
+    // ticked-off first within each group. Jobs for the same customer/agency
+    // bunch together (Benji, 9 Dec 2026): the cluster sits at its most
+    // overdue job's position, each job still its own card.
+    const groupKey = (r: Row) => r.name.trim().toLowerCase();
+    const groupRank = new Map<string, number>();
+    for (const r of rows) {
+      const d = daysLeft(r);
+      const rank = d === null ? Number.POSITIVE_INFINITY : d;
+      const k = groupKey(r);
+      groupRank.set(k, Math.min(groupRank.get(k) ?? Number.POSITIVE_INFINITY, rank));
+    }
     const sorted = rows.slice().sort((a, b) => {
+      const ka = groupKey(a);
+      const kb = groupKey(b);
+      const ga = groupRank.get(ka)!;
+      const gb = groupRank.get(kb)!;
+      if (ga !== gb) return ga - gb;
+      if (ka !== kb) return ka.localeCompare(kb);
       const da = daysLeft(a);
       const db = daysLeft(b);
       if (da === null && db === null) return +new Date(doneAtOf(a)) - +new Date(doneAtOf(b));
@@ -3250,9 +3266,8 @@ export default function Admin() {
     });
     const stillToComeIn = rows.reduce((sum, r) => sum + r.total, 0);
     // Total still owed per related party (same customer/agency name — e.g. a
-    // real estate with several unpaid jobs). Shown in orange on each of their
-    // job cards when there's more than one, so the combined exposure is
-    // visible without adding it up by hand (Benji, 9 Dec 2026).
+    // real estate with several unpaid jobs). Their cards bunch together under
+    // an orange header showing the count and combined total (Benji, 9 Dec 2026).
     const owingByName = new Map<string, { total: number; count: number }>();
     for (const r of rows) {
       const k = r.name.trim().toLowerCase();
@@ -3286,7 +3301,9 @@ export default function Admin() {
           </p>
         ) : (
           <ul className="mt-4 space-y-3">
-            {sorted.map((r) => {
+            {sorted.map((r, idx) => {
+              const grp = owingByName.get(groupKey(r));
+              const firstInGroup = idx === 0 || groupKey(sorted[idx - 1]) !== groupKey(r);
               const quote = safeParse(r.quoteJson);
               const booking = parseBooking(r.bookingJson);
               const days = daysLeft(r);
@@ -3319,7 +3336,13 @@ export default function Admin() {
                         ? `Chose pay-now but the card hasn't gone through — chase ${money(r.total)} or mark paid if they've settled another way.`
                         : `Watch for ${money(r.total)} — reference ${ref}.`;
               return (
-                <li key={r.id} className={`p-4 ${overdue ? "border-[3px] border-[#B91C1C] bg-background" : floodStamp ? "border-[3px] border-[#DC2626] bg-[#FEF2F2]" : "border-[3px] border-forest bg-background"}`}>
+                <Fragment key={r.id}>
+                  {firstInGroup && grp && grp.count > 1 && (
+                    <li className="!mt-6 border-l-4 border-[#EA580C] bg-[#FFF7ED] px-3 py-2 text-sm font-bold text-[#EA580C]">
+                      {r.name} — {grp.count} unpaid jobs, {money(grp.total)} owing in total
+                    </li>
+                  )}
+                <li className={`p-4 ${overdue ? "border-[3px] border-[#B91C1C] bg-background" : floodStamp ? "border-[3px] border-[#DC2626] bg-[#FEF2F2]" : "border-[3px] border-forest bg-background"}`}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <span>
                       <span className="font-bold text-charcoal">
@@ -3334,14 +3357,6 @@ export default function Admin() {
                       {where && (
                         <span className="block text-sm text-charcoal/60">📍 {where}</span>
                       )}
-                      {(() => {
-                        const e = owingByName.get(r.name.trim().toLowerCase());
-                        return e && e.count > 1 ? (
-                          <span className="mt-0.5 block text-sm font-bold text-[#EA580C]">
-                            {e.count} unpaid jobs with {r.name} — {money(e.total)} owing in total
-                          </span>
-                        ) : null;
-                      })()}
                       <span className="mt-1 block text-sm">
                         <a href={`tel:${r.phone}`} className="font-semibold text-forest">{r.phone}</a>
                         {" · "}
@@ -3434,6 +3449,7 @@ export default function Admin() {
                     <p className="mt-2 text-sm font-semibold text-destructive">{msgNote[r.id]}</p>
                   )}
                 </li>
+                </Fragment>
               );
             })}
           </ul>
