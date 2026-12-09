@@ -3249,6 +3249,18 @@ export default function Admin() {
       return da - db || +new Date(doneAtOf(a)) - +new Date(doneAtOf(b));
     });
     const stillToComeIn = rows.reduce((sum, r) => sum + r.total, 0);
+    // Total still owed per related party (same customer/agency name — e.g. a
+    // real estate with several unpaid jobs). Shown in orange on each of their
+    // job cards when there's more than one, so the combined exposure is
+    // visible without adding it up by hand (Benji, 9 Dec 2026).
+    const owingByName = new Map<string, { total: number; count: number }>();
+    for (const r of rows) {
+      const k = r.name.trim().toLowerCase();
+      const e = owingByName.get(k) ?? { total: 0, count: 0 };
+      e.total += r.total;
+      e.count += 1;
+      owingByName.set(k, e);
+    }
 
     return (
       <div>
@@ -3322,6 +3334,14 @@ export default function Admin() {
                       {where && (
                         <span className="block text-sm text-charcoal/60">📍 {where}</span>
                       )}
+                      {(() => {
+                        const e = owingByName.get(r.name.trim().toLowerCase());
+                        return e && e.count > 1 ? (
+                          <span className="mt-0.5 block text-sm font-bold text-[#EA580C]">
+                            {e.count} unpaid jobs with {r.name} — {money(e.total)} owing in total
+                          </span>
+                        ) : null;
+                      })()}
                       <span className="mt-1 block text-sm">
                         <a href={`tel:${r.phone}`} className="font-semibold text-forest">{r.phone}</a>
                         {" · "}
