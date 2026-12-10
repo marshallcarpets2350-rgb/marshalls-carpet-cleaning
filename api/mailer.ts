@@ -1,6 +1,8 @@
 import nodemailer from "nodemailer";
 import { getSettings } from "./queries/settings";
 import { BUSINESS } from "@contracts/rates";
+import { EMAIL_CID } from "./emailTemplate";
+import { brandLogo } from "./brand";
 
 export interface SmtpConfig {
   host: string;
@@ -65,7 +67,20 @@ export async function sendMail(
   // which Cloudflare Email Routing forwards to the real Gmail inbox. Replying
   // still lands in the inbox, and spam filters no longer see a forged
   // freemail Reply-To (FREEMAIL_FORGED_REPLYTO).
-  const message = { from: config.from, replyTo: config.from, to, subject, text, attachments, html };
+  // Broken-CID guard (9 Dec 2026): every branded template references the logo
+  // inline, but some callers passed no attachments — the email went out with
+  // a dead cid: reference (broken image, and some spam filters score invalid
+  // MIME refs). Attach the logo automatically whenever the HTML references
+  // it and the caller hasn't already.
+  const logoRef = `cid:${EMAIL_CID.logo}`;
+  const fixedAttachments =
+    html && html.includes(logoRef) && !(attachments ?? []).some((a) => a.cid === EMAIL_CID.logo)
+      ? [
+          ...(attachments ?? []),
+          { filename: "logo.png", content: brandLogo(), contentType: "image/png", cid: EMAIL_CID.logo },
+        ]
+      : attachments;
+  const message = { from: config.from, replyTo: config.from, to, subject, text, attachments: fixedAttachments, html };
   try {
     await makeTransport(config, config.port).sendMail(message);
   } catch (err) {
