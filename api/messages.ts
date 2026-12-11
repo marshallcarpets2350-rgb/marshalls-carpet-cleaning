@@ -92,6 +92,15 @@ export function parseBooking(lead: LeadRow): BookingDetails | null {
   }
 }
 
+/** Real-estate agency jobs — the booking carries agency paperwork markers
+ *  (same test as the admin work-order wizard's isAgency). Benji's rule
+ *  (11 Dec 2026): agencies get email only, never a text — property managers
+ *  work off their inbox, and tenants' mobiles must never be messaged. */
+export function isAgencyJob(lead: LeadRow): boolean {
+  const b = parseBooking(lead);
+  return Boolean(b && (b.workOrderNumber || b.invoiceTo || b.contactName));
+}
+
 /** Invoice due date (5-day terms). No-booking jobs — work-order invoices
  *  saved from the admin wizard (16 Nov 2026) — fall back to 5 days from
  *  when the job was logged, matching invoicePdf.invoiceDueDate. */
@@ -1965,7 +1974,9 @@ export async function deliver(
   const notes: string[] = [];
 
   const wantEmail = pref !== "phone";
-  const wantSms = pref !== "email";
+  // Agency jobs are email-only (Benji, 11 Dec 2026) — no texts to the
+  // agency's or a tenant's number, whatever confirmBy says.
+  const wantSms = pref !== "email" && !isAgencyJob(lead);
 
   // Every customer email carries the logo inline, plus the Terms PDF on
   // booking confirmations. No van banner in the body — image-heavy email
