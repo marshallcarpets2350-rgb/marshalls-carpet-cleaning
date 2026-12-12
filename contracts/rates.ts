@@ -43,16 +43,12 @@ export const RATES = {
     ] as { upTo: number; perM2: number }[],
     perM2: { light: 4.39, medium: 4.83, heavy: 8.12 } as Record<Dirtiness, number>, // display only
     multiplier: { light: 1, medium: 1.1, heavy: 1.85 } as Record<Dirtiness, number>,
-    // 2 Dec 2026 (owner call — "we aren't making enough on stairs; we should
-    // be 15% under their total"): stairs now price PER FLIGHT of up to 16
-    // steps, mirroring BFYB's own $78/flight shape at 15% under (78 × 0.85 =
-    // 66.30 → $66). Per-step billing at the carpet rate left 17–31-step jobs
-    // up to 57% under them (17 steps = 2 of their flights = $156, ours was
-    // $68). Their per-flight shape means a flat per-step rate can't sit 15%
-    // under at every count — mirroring the flight can. Scales with the
-    // clean-level multiplier (deep 66×1.1 = $72.60 vs their 78×1.3 = $101.40
-    // — still 28% under).
-    stairsPerFlight: 73,
+    // 12 Dec 2026 (owner calls — "do it how BFYB do it, just cheaper", then
+    // "up our whole system to 10% under BFYB"): stairs price PER FLIGHT of
+    // up to 16 steps at $70 — BFYB's own shape ($78/flight) at 10% under,
+    // scaled by the clean-level multiplier. Supersedes the 11 Dec per-step
+    // tier experiment ($2/step in 5-step tiers) before it ever shipped.
+    stairsPerFlight: 70, // per flight of ≤16 steps, standard clean
   },
   minimumCharge: 180, // 4 Dec 2026: $150 → $180 with the 10% GST-prep rise (owner call). BFYB's minimum callout is $289
   lounge: {
@@ -172,21 +168,22 @@ export const BUSINESS = {
 /** Every quote stays at least this far under BFYB's comparable total.
  *  Launch strategy (first 6 months): a full 17% under, so the specialised
  *  and expensive cleans undercut them hardest while we build the name.
- *  18 Nov 2026 (owner calls): tried 15% for a few hours, went to a full 20%
- *  under to win bookings, then settled back on 15% under the same evening —
- *  his final call ("15% cheaper for carpet jobs, everything else stays"). */
-// Launch strategy (first 6 months): every quote stays at least this far
-// under BFYB's live price for the same job. Re-checked daily by priceWatch.
-export const BFYB_UNDERCUT_PERCENT = 15;
-// Size taper (19 Nov 2026, owner call): big jobs don't need the full 15%
-// giveaway to win, and that's where the real dollars leak. The beat stays at
-// 15% up to their $500, then eases 1.5 points per $100 over — 13.5% at $600,
-// 12% at $700, 10.5% at $800 — floored at 7.5% (their $1,000+, so we never
-// drift to parity and break the promise). priceWatch checks the SAME curve,
-// so big reference jobs don't false-alarm the margin emails.
+ *  18 Nov 2026 (owner calls): settled on 15% under ("15% cheaper for
+ *  carpet jobs, everything else stays"). 12 Dec 2026 (owner call): eased
+ *  to 10% under across the whole system — "up our whole system to 10%
+ *  under BFYB in all calculations, that should give us more money". */
+// Every quote stays at least this far under BFYB's live price for the same
+// job. Re-checked daily by priceWatch.
+export const BFYB_UNDERCUT_PERCENT = 10;
+// Size taper (19 Nov 2026, owner call): big jobs don't need the full
+// giveaway to win, and that's where the real dollars leak. The beat stays
+// at the full rate up to their $500, then eases 1.5 points per $100 over —
+// floored at 5% (halved 12 Dec 2026 with the headline rate, so we never
+// drift to parity and break the promise). priceWatch checks the SAME
+// curve, so big reference jobs don't false-alarm the margin emails.
 export const BFYB_UNDERCUT_TAPER_FROM = 500; // their comparable total where the taper starts
 export const BFYB_UNDERCUT_TAPER_STEP = 1.5; // points off per $100 over
-export const BFYB_UNDERCUT_MIN_PERCENT = 7.5; // floor — never beat by less than this
+export const BFYB_UNDERCUT_MIN_PERCENT = 5; // floor — never beat by less than this
 export function bfybUndercutPercent(theirTotal: number): number {
   if (theirTotal <= BFYB_UNDERCUT_TAPER_FROM) return BFYB_UNDERCUT_PERCENT;
   const over = (theirTotal - BFYB_UNDERCUT_TAPER_FROM) / 100;
@@ -284,7 +281,7 @@ export function bfybComparableTotal(q: QuoteInput, model: BfybModel = BFYB_MODEL
     // $39, anti-microbial $39, fans $41 — are never AUTO-TICKED in their
     // booking flow (syncRecommended() only recommends them on a later
     // screen), but the prices are published in the same config. 19 Nov 2026
-    // (owner call: the 15% price beat covers ALL carpet cleaning and its
+    // (owner call: the price beat covers ALL carpet cleaning and its
     // variations — the whole job total): when the job includes a treatment
     // we charge for, their published price for the SAME treatment joins
     // their side below — same job, same inclusions, both sides.
@@ -391,23 +388,22 @@ export const ELECTRO_VERIFY_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 // stay flat — verified from their site 12 Nov) also publishes labour bands
 // ($120 weekday / $168 after-hours / $199 Sat / $229 Sun per tech), travel
 // ($1.30/km + $84/hr tech time from Armidale) and admin ($77) / insurer
-// report ($264) fees. Ours run 15% under each (owner call 18 Nov, briefly
-// 20% on 29 Nov then back to 15% same night: "their shape, better and more
-// profitable" — the flat extraction callout carries the bundle comparison
-// now, so labour is a straight 15% under their hourly again).
-export const FLOOD_UNDERCUT_PERCENT = 15;
+// report ($264) fees. Ours run 10% under each (12 Dec 2026, owner call —
+// the whole system moved from 15% to 10% under: "up our whole system to
+// 10% under BFYB in all calculations, that should give us more money").
+export const FLOOD_UNDERCUT_PERCENT = 10;
 
 export const FLOOD_RATES = {
-  inspection: 154, // floor(182 × 0.85) — moisture readings, photos, insurer-ready scope
-  labourPerHour: 102, // floor(120 × 0.85) — Mon–Fri standard hours, per technician
-  labourAfterHours: 142, // floor(168 × 0.85) — Mon–Fri 7 PM – 7 AM, per technician
-  labourSaturday: 169, // floor(199 × 0.85) — Saturday, all day, per technician
-  labourSunday: 194, // floor(229 × 0.85) — Sunday, all day, per technician
+  inspection: 164, // round(182 × 0.90) — moisture readings, photos, insurer-ready scope
+  labourPerHour: 108, // 120 × 0.90 — Mon–Fri standard hours, per technician
+  labourAfterHours: 151, // round(168 × 0.90) — Mon–Fri 7 PM – 7 AM, per technician
+  labourSaturday: 179, // round(199 × 0.90) — Saturday, all day, per technician
+  labourSunday: 206, // round(229 × 0.90) — Sunday, all day, per technician
   // 29 Nov 2026 (owner call): first-attendance extraction priced like BFYB's
-  // $409 flat 2-tech 2-hour callout, 15% under. Covers the arrival, set-up
-  // and the main suck-out; hours beyond the first 2 bill on the labour
-  // bands above.
-  extractionCallout: 347, // floor(409 × 0.85) — initial extraction, up to 2 techs × 2h
+  // $409 flat 2-tech 2-hour callout, 10% under (12 Dec 2026, was 15%).
+  // Covers the arrival, set-up and the main suck-out; hours beyond the
+  // first 2 bill on the labour bands above.
+  extractionCallout: 368, // round(409 × 0.90) — initial extraction, up to 2 techs × 2h
   // 27 Nov 2026 (owner call): flat $45/fan/day, $1 under Hubbed Hire
   // Armidale ($46) — the actual local hire option, and the rate Benji pays
   // when he has to hire extra fans himself (so $34 was hiring out at a LOSS).
@@ -424,16 +420,16 @@ export const FLOOD_RATES = {
   // minimum callout hitting every single visit; ours is cheaper AND
   // profitable for a moisture-reading run.
   visitMinimum: 150, // per logged return visit, minimum
-  travelPerKm: 1.1, // 1.30 × 0.85 — distance from Armidale, insurer-itemised
-  travelTechPerHour: 71, // floor(84 × 0.85) — technician time on the road
-  adminFee: 65, // floor(77 × 0.85) — administration & job coordination
-  reportFee: 224, // floor(264 × 0.85) — written insurer report
+  travelPerKm: 1.17, // 1.30 × 0.90 — distance from Armidale, insurer-itemised
+  travelTechPerHour: 76, // round(84 × 0.90) — technician time on the road
+  adminFee: 69, // round(77 × 0.90) — administration & job coordination
+  reportFee: 238, // round(264 × 0.90) — written insurer report
   // After-flood recovery clean (added 15 Nov 2026). BFYB treat the return
   // visit as a fresh booking — their $289 minimum callout hits AGAIN, so a
   // hallway clean + antimicrobial costs their customer another $289+.
   // Ours rides on the same job at the standard carpet rate, no second callout.
   returnCleanPerM2: 4, // per m² of soaked carpet cleaned on the return visit
-  antimicroPerArea: 33, // floor(39 × 0.85) — anti-microbial treatment, per area
+  antimicroPerArea: 35, // round(39 × 0.90) — anti-microbial treatment, per area
   // 29 Nov 2026 (owner calls: "the use of the suction machine after the
   // initial visit also gets charged", then "re suck should be 150"). Flat
   // fee per return visit where the machine pulled more water — covers
@@ -479,7 +475,7 @@ export interface FloodReportInput {
   dehumidifiers?: number; // dehumidifiers left on site (added 29 Nov 2026 late)
   dehumidifierDays?: number; // days the dehumidifiers stayed
   inspectionCharged: boolean; // the flat emergency inspection & assessment
-  extractionCallout?: boolean; // flat first-attendance extraction, up to 2 techs × 2h (added 29 Nov 2026, priced like BFYB's $409 bundle 15% under)
+  extractionCallout?: boolean; // flat first-attendance extraction, up to 2 techs × 2h (added 29 Nov 2026, priced like BFYB's $409 bundle 10% under)
   returnCleanM2?: number; // m² of soaked carpet cleaned on the return visit (added 15 Nov 2026)
   returnCleanDate?: string; // yyyy-mm-dd the crew went back for the recovery clean (added 17 Nov 2026)
   antimicroAreas?: number; // areas anti-microbial treated on the return visit
@@ -523,7 +519,8 @@ export function floodReportCharges(
     });
   }
   // Flat first-attendance extraction, priced like BFYB's 2-tech 2-hour
-  // callout 15% under (29 Nov 2026, Benji: "build it like theirs"). The
+  // callout 10% under (29 Nov 2026, Benji: "build it like theirs"; moved to
+  // 10% with the whole system 12 Dec 2026). The
   // "?? FLOOD_RATES" guard covers reports saved before the rate existed.
   if (input.extractionCallout) {
     lines.push({
@@ -718,7 +715,8 @@ export interface Rates {
     tiers: { upTo: number; perM2: number }[];
     perM2: Record<Dirtiness, number>;
     multiplier: Record<Dirtiness, number>;
-    /** Per flight of up to 16 steps, before the clean-level multiplier. */
+    /** $ per flight of up to 16 steps, before the clean-level multiplier —
+     *  BFYB's own shape at 10% under (12 Dec 2026 owner call). */
     stairsPerFlight: number;
   };
   minimumCharge: number;
@@ -1229,10 +1227,10 @@ export function stairStepsOf(q: Pick<QuoteInput, "roomCounts">): number {
   return Math.min(40, Math.max(0, Math.round(q.roomCounts?.stairs ?? 0)));
 }
 
-/** Our stairs price: per flight of up to 16 steps — BFYB's own shape at 15%
- *  under ($66 vs their $78), scaled by the clean-level multiplier (2 Dec
- *  2026, owner call). Steps no longer bill as m² — that priced a 17-step job
- *  at $68 against their $156. */
+/** Our stairs price: per flight of up to 16 steps — BFYB's own shape at 10%
+ *  under ($70 vs their $78), scaled by the clean-level multiplier (12 Dec
+ *  2026, owner call — whole system moved to 10% under). Steps no longer bill
+ *  as m² — that priced a 17-step job at $68 against their $156. */
 export function stairsChargeFor(
   steps: number,
   rates: Rates = DEFAULT_RATES,
@@ -1511,17 +1509,18 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
   // total exists and ours isn't at least the required margin under after our
   // own discounts, the difference comes off automatically. The comparison
   // covers the WHOLE carpet job — every clean level plus any matched
-  // treatments (19 Nov 2026, owner call: "15% price beat on all carpet
-  // cleaning and variations of carpet cleaning"). Their side carries their
+  // treatments (19 Nov 2026, owner call: price beat on all carpet
+  // cleaning and variations of carpet cleaning — 10% under since 12 Dec
+  // 2026). Their side carries their
   // published price for the same treatments (stain product $39,
   // anti-microbial $39), so an add-on can only be discounted down to the
   // required margin under what BFYB charge for the same thing — never
   // swallowed whole (the 7 Nov 2026 bug: 100m² + pet stains + enzyme
   // totalled $424 with or without the $39 enzyme). The required margin
   // TAPERS with job size (bfybUndercutPercent — same 19 Nov owner call):
-  // 15% under up to their $500, easing 1.5 points per $100 over, floored at
-  // 7.5%. Mattresses and rugs stay out (BFYB publish no rate for them);
-  // travel stays out of both sides.
+  // 10% under up to their $500, easing 1.5 points per $100 over, floored at
+  // 5% (12 Dec 2026, owner call — was 15% / 7.5%). Mattresses and rugs stay
+  // out (BFYB publish no rate for them); travel stays out of both sides.
   const bfybTotal = isEmpty ? null : bfybComparableTotal(input, bfybModel);
   let undercutDiscount = 0;
   if (bfybTotal !== null && cleaningSubtotal > 0) {

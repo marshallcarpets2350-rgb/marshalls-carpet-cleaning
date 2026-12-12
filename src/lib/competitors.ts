@@ -178,7 +178,8 @@ function estimateBFYB(input: QuoteInput, ctx?: CompareContext, model: BfybModel 
     // later screen), but the prices are published in the same config — so
     // when THIS job includes a treatment we charge for, their published
     // price for the same treatment is added below (19 Nov 2026, owner call:
-    // the 15% price beat covers the whole carpet job, all variations).
+    // the price beat covers the whole carpet job, all variations — 10%
+    // under since 12 Dec 2026).
     const baseCleaning = roomsTotal + BFYB.base;
     let standardTotal = baseCleaning;
     if (baseCleaning < BFYB.minimum) {

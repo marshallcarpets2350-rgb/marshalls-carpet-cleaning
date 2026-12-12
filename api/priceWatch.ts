@@ -43,7 +43,7 @@ export const PRICE_WATCH_KEY = "bfyb_price_watch";
 export const BFYB_LIVE_MODEL_KEY = "bfyb_model_live";
 // Owner-requested pause on the drying-fan checks. Fans are a flat $45 ($1
 // under Hubbed Hire Armidale) and no longer track BFYB, so the fan drift
-// line and the 15%-under margin row would nag every morning. Settings row
+// line and the undercut margin row would nag every morning. Settings row
 // holds a Sydney resume date (yyyy-mm-dd); checks skip until then, then
 // resume automatically. Owner asked 29 Nov 2026: "stop the drying fans
 // price watch until next Monday".
@@ -593,8 +593,9 @@ export async function runPriceWatch(): Promise<PriceWatchReport> {
         const ours = computeQuote(q, liveRates, effectiveModel).cleaningTotal;
         const theirs = liveBfybTotal(carpet, rooms, level, []);
         // Same tapered promise the live quote engine enforces (19 Nov 2026):
-        // 15% under up to their $500, easing 1.5 points per $100 over,
-        // floored at 7.5% — so big-job variations don't false-alarm.
+        // 10% under up to their $500, easing 1.5 points per $100 over,
+        // floored at 5% (12 Dec 2026, owner call — was 15% / 7.5%) — so
+        // big-job variations don't false-alarm.
         const need = bfybUndercutPercent(theirs);
         if (ours > Math.floor(theirs * (1 - need / 100))) {
           const label = Object.entries(rooms).map(([k, n]) => `${n}×${k}`).join("+");

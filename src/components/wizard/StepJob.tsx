@@ -21,8 +21,9 @@ export const ROOMS = [
   { key: "hall3", label: "Hallway — long run", hint: "about 9 m long", m2: 9 },
   { key: "hall4", label: "Hallway — full length", hint: "about 12 m long", m2: 12 },
   // Stairs price PER FLIGHT of up to 16 steps (owner call 2 Dec 2026 — "we
-  // aren't making enough on stairs"): $66/flight, mirroring BFYB's $78 shape
-  // 15% under. Steps no longer count toward the m² (m2: 0) — the quote
+  // aren't making enough on stairs"; moved $66→$73 with the 5 Dec GST-prep
+  // rise, then $70 with the 12 Dec 2026 whole-system move to 10% under
+  // BFYB's $78/flight shape). Steps no longer count toward the m² (m2: 0) — the quote
   // engine prices them as their own "Stairs" line from roomCounts, because
   // per-step-at-carpet-rate left 17–31-step jobs up to 57% under theirs.
   { key: "stairs", label: "Stairs", hint: "count every step — priced per flight of 16", m2: 0 },
