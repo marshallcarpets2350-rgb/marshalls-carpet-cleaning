@@ -3,7 +3,7 @@ import { createRouter } from "./middleware";
 import { adminProcedure, verifyAdminPassword, setAdminPassword } from "./adminAuth";
 import { publicQuery } from "./middleware";
 import { getDb } from "./queries/connection";
-import { subscribers, leads, campaigns, discountCodes, availabilityBlocks } from "@db/schema";
+import { subscribers, leads, campaigns, discountCodes, availabilityBlocks, inboxMessages } from "@db/schema";
 import { eq, ne, and, desc, count, gte, isNotNull, isNull, sql } from "drizzle-orm";
 import { TIME_SLOTS, SLOT_START_MINUTES, HOME_BASE, driveMinutesFor, driveBetween, serviceSummary, serviceParts, serviceKinds, conditionLine, floodPrices, floodReportCharges, computeQuote, travelFeeForTown, estimateJobMinutes, slotsNeededFor, type QuoteInput, type ServiceKind } from "@contracts/rates";
 import { bookableDates, slotAllowedNow, canStart } from "@contracts/calendar";
@@ -598,6 +598,56 @@ export const adminRouter = createRouter({
   listLeads: adminProcedure.query(async () => {
     return getDb().select().from(leads).orderBy(desc(leads.createdAt)).limit(500);
   }),
+
+  // ── AI inbox (14 Dec 2026) — drafted replies wait here for the owner's
+  //  tap; nothing sends itself. ─────────────────────────────────────────
+  inboxList: adminProcedure.query(async () => {
+    const rows = await getDb().select().from(inboxMessages).orderBy(desc(inboxMessages.receivedAt)).limit(100);
+    const gmailReady = Boolean((await getSetting("gmail_refresh_token"))?.trim());
+    const aiReady = Boolean((await getSetting("ai_api_key"))?.trim());
+    return { rows, gmailReady, aiReady };
+  }),
+
+  inboxPollNow: adminProcedure.mutation(async () => {
+    const { pollGmail } = await import("./inbox");
+    return pollGmail();
+  }),
+
+  inboxUpdateDraft: adminProcedure
+    .input(z.object({ id: z.number(), draft: z.string().max(20000) }))
+    .mutation(async ({ input }) => {
+      await getDb().update(inboxMessages).set({ draft: input.draft }).where(eq(inboxMessages.id, input.id));
+      return { ok: true as const };
+    }),
+
+  inboxApprove: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const { sendApproved } = await import("./inbox");
+      return sendApproved(input.id);
+    }),
+
+  inboxFile: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      await getDb().update(inboxMessages).set({ status: "filed" }).where(eq(inboxMessages.id, input.id));
+      return { ok: true as const };
+    }),
+
+  // Paste any raw email in to see the classifier + draft without Gmail
+  // connected — handy for testing and for emails that arrive elsewhere.
+  inboxTest: adminProcedure
+    .input(z.object({ fromEmail: z.string().trim().email(), fromName: z.string().trim().max(255).optional().or(z.literal("")), subject: z.string().trim().max(500), body: z.string().trim().max(8000) }))
+    .mutation(async ({ input }) => {
+      const { classifyAndDraft } = await import("./inbox");
+      const result = await classifyAndDraft({
+        fromName: input.fromName || "",
+        fromEmail: input.fromEmail.toLowerCase(),
+        subject: input.subject,
+        bodyText: input.body,
+      });
+      return result;
+    }),
 
   updateLeadStatus: adminProcedure
     .input(

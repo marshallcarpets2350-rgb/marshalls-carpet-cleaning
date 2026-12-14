@@ -54,6 +54,31 @@ export const leads = mysqlTable("leads", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// AI inbox (14 Dec 2026, Benji: "ai to manage my emails") — inbound customer
+// email pulled from the Gmail inbox, AI-classified, AI-drafted reply, owner
+// approves with a tap before anything sends. Never auto-sends.
+export const inboxMessages = mysqlTable("inbox_messages", {
+  id: serial("id").primaryKey(),
+  gmailId: varchar("gmail_id", { length: 64 }).notNull().unique(), // Gmail message id ("pasted-..." for manual tests)
+  threadId: varchar("thread_id", { length: 64 }), // Gmail thread — kept for future thread views
+  rfcMessageId: varchar("rfc_message_id", { length: 500 }), // Message-ID header — threading the reply
+  fromName: varchar("from_name", { length: 255 }),
+  fromEmail: varchar("from_email", { length: 320 }).notNull(),
+  subject: varchar("subject", { length: 500 }),
+  snippet: varchar("snippet", { length: 500 }), // Gmail's own preview line
+  bodyText: mediumtext("body_text"), // plain-text body (capped)
+  receivedAt: timestamp("received_at").notNull(),
+  category: varchar("category", { length: 30 }), // enquiry | payment | invoice | complaint | review | spam | other
+  summary: varchar("summary", { length: 500 }), // one-line "what this email wants"
+  draft: mediumtext("draft"), // AI-drafted reply, editable before sending
+  leadId: int("lead_id"), // matched booking/quote, when the sender's email matches one
+  status: mysqlEnum("status", ["drafted", "sent", "filed"])
+    .notNull()
+    .default("drafted"),
+  sentAt: timestamp("sent_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
 // Slots blocked off in the admin (booked elsewhere, day off, etc.).
 // A slot is also unavailable once a lead has picked it.
 export const availabilityBlocks = mysqlTable(

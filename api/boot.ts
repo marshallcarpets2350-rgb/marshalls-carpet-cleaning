@@ -47,10 +47,12 @@ if (env.isProduction) {
   const { schedulePriceWatch } = await import("./priceWatch");
   const { scheduleFollowUps } = await import("./followUps");
   const { scheduleLifecycle } = await import("./lifecycle");
+  const { scheduleInbox } = await import("./inbox");
   serveStaticFiles(app);
   schedulePriceWatch();
   scheduleFollowUps();
   scheduleLifecycle();
+  scheduleInbox();
 
   const port = parseInt(process.env.PORT || "3000");
   serve({ fetch: app.fetch, port }, () => {

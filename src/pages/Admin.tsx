@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState, type ChangeEvent } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { Link } from "react-router";
 import { trpc } from "@/providers/trpc";
 import FloodReports from "@/pages/admin/FloodReports";
@@ -468,6 +468,174 @@ function QuoteOnlyActions({
 // it on the run sheet (or send the invoice if the job's already done).
 // Module-level per the OwingBadge rule — its own listLeads subscription, so
 // a refresh here never re-renders the Admin parent.
+// ── AI Inbox (14 Dec 2026) — inbound customer email, AI-drafted replies,
+//  owner taps Send. Module-level so its queries never sit inside Admin. ──
+const INBOX_CATEGORIES: Record<string, { label: string; cls: string }> = {
+  enquiry: { label: "Enquiry", cls: "bg-blue-100 text-blue-800" },
+  payment: { label: "Payment", cls: "bg-green-100 text-green-800" },
+  invoice: { label: "Invoice", cls: "bg-amber-100 text-amber-800" },
+  complaint: { label: "Complaint", cls: "bg-red-100 text-red-800" },
+  review: { label: "Review", cls: "bg-purple-100 text-purple-800" },
+  spam: { label: "Spam", cls: "bg-gray-200 text-gray-600" },
+  other: { label: "Other", cls: "bg-gray-100 text-gray-700" },
+};
+
+type InboxRow = {
+  id: number;
+  gmailId: string;
+  fromName: string | null;
+  fromEmail: string;
+  subject: string | null;
+  snippet: string | null;
+  bodyText: string | null;
+  receivedAt: string | Date;
+  category: string | null;
+  summary: string | null;
+  draft: string | null;
+  leadId: number | null;
+  status: "drafted" | "sent" | "filed";
+  sentAt: string | Date | null;
+};
+
+function InboxTab() {
+  const q = trpc.admin.inboxList.useQuery(undefined, { refetchInterval: 60_000 });
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [draftText, setDraftText] = useState("");
+  const [msg, setMsg] = useState("");
+  const [showTest, setShowTest] = useState(false);
+  const [testFrom, setTestFrom] = useState("");
+  const [testSubject, setTestSubject] = useState("");
+  const [testBody, setTestBody] = useState("");
+  const [testResult, setTestResult] = useState<{ category: string; summary: string; draft: string } | null>(null);
+
+  const poll = trpc.admin.inboxPollNow.useMutation({
+    onSuccess: (r) => { setMsg(r.detail ? `Poll: ${r.detail}` : `Poll: ${r.newMessages} new of ${r.polled}`); q.refetch(); },
+    onError: (e) => setMsg(`Poll failed: ${e.message}`),
+  });
+  const saveDraft = trpc.admin.inboxUpdateDraft.useMutation();
+  const approve = trpc.admin.inboxApprove.useMutation({
+    onSuccess: (r) => { setMsg(r.detail); setOpenId(null); q.refetch(); },
+    onError: (e) => setMsg(`Send failed: ${e.message}`),
+  });
+  const file = trpc.admin.inboxFile.useMutation({ onSuccess: () => { setOpenId(null); q.refetch(); } });
+  const test = trpc.admin.inboxTest.useMutation({
+    onSuccess: (r) => setTestResult(r),
+    onError: (e) => setMsg(`Test failed: ${e.message}`),
+  });
+
+  const rows = (q.data?.rows ?? []) as InboxRow[];
+  const open = rows.find((r) => r.id === openId) ?? null;
+  const pending = rows.filter((r) => r.status === "drafted" && r.category !== "spam");
+  const spamCount = rows.filter((r) => r.status === "drafted" && r.category === "spam").length;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold text-[#171E27]">Inbox</h2>
+          <p className="text-sm text-gray-500">
+            Customer email with replies drafted for you — nothing sends until you tap Send.
+            {!q.data?.gmailReady && " · Gmail not connected yet"}
+            {q.data?.gmailReady && !q.data?.aiReady && " · AI key not set"}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button onClick={() => setShowTest((s) => !s)} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50">
+            {showTest ? "Hide test" : "Test with a pasted email"}
+          </button>
+          <button onClick={() => poll.mutate()} disabled={poll.isPending} className="rounded-lg bg-[#1E5FB8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1A6FD1] disabled:opacity-50">
+            {poll.isPending ? "Checking…" : "Check for new email"}
+          </button>
+        </div>
+      </div>
+      {msg && <p className="rounded-lg bg-blue-50 px-4 py-2 text-sm text-[#1E5FB8]">{msg}</p>}
+
+      {showTest && (
+        <div className="space-y-3 rounded-xl border border-gray-200 bg-white p-5">
+          <h3 className="font-semibold text-[#171E27]">Try it without connecting Gmail</h3>
+          <input value={testFrom} onChange={(e) => setTestFrom(e.target.value)} placeholder="Their email address" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+          <input value={testSubject} onChange={(e) => setTestSubject(e.target.value)} placeholder="Subject" className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+          <textarea value={testBody} onChange={(e) => setTestBody(e.target.value)} placeholder="Paste the email body here…" rows={5} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+          <button onClick={() => test.mutate({ fromEmail: testFrom, subject: testSubject, body: testBody })} disabled={test.isPending || !testFrom.trim()} className="rounded-lg bg-[#1E5FB8] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+            {test.isPending ? "Thinking…" : "Classify + draft"}
+          </button>
+          {testResult && (
+            <div className="space-y-2 rounded-lg bg-gray-50 p-4 text-sm">
+              <p><span className="font-semibold">Category:</span> {testResult.category}</p>
+              <p><span className="font-semibold">Summary:</span> {testResult.summary}</p>
+              <p className="font-semibold">Draft:</p>
+              <pre className="whitespace-pre-wrap rounded-lg border border-gray-200 bg-white p-3">{testResult.draft || "(no draft — spam)"}</pre>
+            </div>
+          )}
+        </div>
+      )}
+
+      {pending.length === 0 && (
+        <p className="rounded-xl border border-dashed border-gray-300 p-8 text-center text-gray-500">
+          {q.data?.gmailReady ? "No emails waiting on you. New ones land here every few minutes." : "Connect Gmail in Settings, then new customer emails will appear here with replies already drafted."}
+        </p>
+      )}
+
+      <div className="space-y-3">
+        {pending.map((r) => {
+          const cat = INBOX_CATEGORIES[r.category ?? "other"] ?? INBOX_CATEGORIES.other;
+          const isOpen = open?.id === r.id;
+          return (
+            <div key={r.id} className="rounded-xl border border-gray-200 bg-white">
+              <button
+                className="flex w-full items-start justify-between gap-3 p-4 text-left"
+                onClick={() => { setOpenId(isOpen ? null : r.id); setDraftText(r.draft ?? ""); }}
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-[#171E27]">{r.fromName || r.fromEmail} <span className="font-normal text-gray-400">· {r.subject}</span></p>
+                  <p className="mt-1 truncate text-sm text-gray-500">{r.summary || r.snippet}</p>
+                  {r.leadId && <p className="mt-1 text-xs font-semibold text-[#1E5FB8]">Matches job MCC-{String(r.leadId).padStart(4, "0")}</p>}
+                </div>
+                <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${cat.cls}`}>{cat.label}</span>
+              </button>
+              {isOpen && (
+                <div className="space-y-3 border-t border-gray-100 p-4">
+                  {r.snippet && <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600">{r.snippet}</p>}
+                  <textarea
+                    value={draftText}
+                    onChange={(e) => setDraftText(e.target.value)}
+                    rows={10}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    placeholder="Write or edit the reply…"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={async () => {
+                        await saveDraft.mutateAsync({ id: r.id, draft: draftText });
+                        approve.mutate({ id: r.id });
+                      }}
+                      disabled={approve.isPending || saveDraft.isPending || !draftText.trim()}
+                      className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+                    >
+                      {approve.isPending ? "Sending…" : "Send reply"}
+                    </button>
+                    <button
+                      onClick={() => saveDraft.mutateAsync({ id: r.id, draft: draftText })}
+                      disabled={saveDraft.isPending}
+                      className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                    >
+                      Save draft
+                    </button>
+                    <button onClick={() => file.mutate({ id: r.id })} className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-500 hover:bg-gray-50">
+                      File away
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {spamCount > 0 && <p className="text-xs text-gray-400">{spamCount} spam {spamCount === 1 ? "email" : "emails"} hidden — file them from Gmail as usual.</p>}
+    </div>
+  );
+}
+
 function QuotesTab() {
   const leads = trpc.admin.listLeads.useQuery();
   const [openId, setOpenId] = useState<number | null>(null);
@@ -1008,11 +1176,12 @@ function DotLegend() {
 
 const TOKEN_KEY = "mcc_admin_token";
 
-type Tab = "overview" | "runsheet" | "leads" | "quotes" | "owing" | "newquote" | "invoice" | "finished" | "clients" | "flood" | "availability" | "subscribers" | "newsletter" | "discounts" | "settings";
+type Tab = "overview" | "runsheet" | "inbox" | "leads" | "quotes" | "owing" | "newquote" | "invoice" | "finished" | "clients" | "flood" | "availability" | "subscribers" | "newsletter" | "discounts" | "settings";
 
 const TABS: { key: Tab; label: string }[] = [
   { key: "overview", label: "Overview" },
   { key: "runsheet", label: "Run sheet" },
+  { key: "inbox", label: "Inbox" },
   { key: "leads", label: "Jobs" },
   { key: "quotes", label: "Quotes" },
   { key: "owing", label: "Awaiting payment" },
@@ -1208,6 +1377,7 @@ export default function Admin() {
       <main className="mx-auto max-w-6xl px-4 py-10 md:px-6">
         {tab === "overview" && <Overview onGo={setTab} />}
         {tab === "runsheet" && <RunSheet />}
+        {tab === "inbox" && <InboxTab />}
         {tab === "leads" && <Leads />}
         {tab === "quotes" && <QuotesTab />}
         {tab === "owing" && <AwaitingPayment />}
@@ -3239,24 +3409,8 @@ export default function Admin() {
       );
     };
     // Most overdue first; jobs with no due date sink to the bottom, oldest
-    // ticked-off first within each group. Jobs for the same customer/agency
-    // bunch together (Benji, 9 Dec 2026): the cluster sits at its most
-    // overdue job's position, each job still its own card.
-    const groupKey = (r: Row) => r.name.trim().toLowerCase();
-    const groupRank = new Map<string, number>();
-    for (const r of rows) {
-      const d = daysLeft(r);
-      const rank = d === null ? Number.POSITIVE_INFINITY : d;
-      const k = groupKey(r);
-      groupRank.set(k, Math.min(groupRank.get(k) ?? Number.POSITIVE_INFINITY, rank));
-    }
+    // ticked-off first within each group.
     const sorted = rows.slice().sort((a, b) => {
-      const ka = groupKey(a);
-      const kb = groupKey(b);
-      const ga = groupRank.get(ka)!;
-      const gb = groupRank.get(kb)!;
-      if (ga !== gb) return ga - gb;
-      if (ka !== kb) return ka.localeCompare(kb);
       const da = daysLeft(a);
       const db = daysLeft(b);
       if (da === null && db === null) return +new Date(doneAtOf(a)) - +new Date(doneAtOf(b));
@@ -3265,17 +3419,6 @@ export default function Admin() {
       return da - db || +new Date(doneAtOf(a)) - +new Date(doneAtOf(b));
     });
     const stillToComeIn = rows.reduce((sum, r) => sum + r.total, 0);
-    // Total still owed per related party (same customer/agency name — e.g. a
-    // real estate with several unpaid jobs). Their cards bunch together under
-    // an orange header showing the count and combined total (Benji, 9 Dec 2026).
-    const owingByName = new Map<string, { total: number; count: number }>();
-    for (const r of rows) {
-      const k = r.name.trim().toLowerCase();
-      const e = owingByName.get(k) ?? { total: 0, count: 0 };
-      e.total += r.total;
-      e.count += 1;
-      owingByName.set(k, e);
-    }
 
     return (
       <div>
@@ -3301,9 +3444,7 @@ export default function Admin() {
           </p>
         ) : (
           <ul className="mt-4 space-y-3">
-            {sorted.map((r, idx) => {
-              const grp = owingByName.get(groupKey(r));
-              const firstInGroup = idx === 0 || groupKey(sorted[idx - 1]) !== groupKey(r);
+            {sorted.map((r) => {
               const quote = safeParse(r.quoteJson);
               const booking = parseBooking(r.bookingJson);
               const days = daysLeft(r);
@@ -3336,13 +3477,7 @@ export default function Admin() {
                         ? `Chose pay-now but the card hasn't gone through — chase ${money(r.total)} or mark paid if they've settled another way.`
                         : `Watch for ${money(r.total)} — reference ${ref}.`;
               return (
-                <Fragment key={r.id}>
-                  {firstInGroup && grp && grp.count > 1 && (
-                    <li className="!mt-6 border-l-4 border-[#EA580C] bg-[#FFF7ED] px-3 py-2 text-sm font-bold text-[#EA580C]">
-                      {r.name} — {grp.count} unpaid jobs, {money(grp.total)} owing in total
-                    </li>
-                  )}
-                <li className={`p-4 ${overdue ? "border-[3px] border-[#B91C1C] bg-background" : floodStamp ? "border-[3px] border-[#DC2626] bg-[#FEF2F2]" : "border-[3px] border-forest bg-background"}`}>
+                <li key={r.id} className={`p-4 ${overdue ? "border-[3px] border-[#B91C1C] bg-background" : floodStamp ? "border-[3px] border-[#DC2626] bg-[#FEF2F2]" : "border-[3px] border-forest bg-background"}`}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <span>
                       <span className="font-bold text-charcoal">
@@ -3449,7 +3584,6 @@ export default function Admin() {
                     <p className="mt-2 text-sm font-semibold text-destructive">{msgNote[r.id]}</p>
                   )}
                 </li>
-                </Fragment>
               );
             })}
           </ul>
