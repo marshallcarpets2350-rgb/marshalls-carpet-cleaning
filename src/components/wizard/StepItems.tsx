@@ -221,10 +221,10 @@ export default function StepItems({
             onClick={() =>
               setLounges((prev) => [...prev, { seats: 3, dirtiness: "light", reclinerSeats: 0 }])
             }
-            className="w-full border-[1.5px] border-dashed border-forest bg-mintlight/50 px-6 py-4 text-left transition-colors hover:bg-mintlight sm:w-auto sm:min-w-[340px]"
+            className="w-full border-[1.5px] border-primary bg-primary px-6 py-4 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_14px_28px_-12px_rgb(30_30_30/0.4)] sm:w-auto sm:min-w-[340px]"
           >
-            <span className="block text-lg font-extrabold text-forest">+ Add a lounge</span>
-            <span className="mt-0.5 block text-sm text-charcoal/60">
+            <span className="block text-lg font-extrabold text-primary-foreground">+ Add a lounge</span>
+            <span className="mt-0.5 block text-sm text-primary-foreground/85">
               From {money(RATES.lounge.perSeat.light)} a seat, cleaned while we're already at your place
             </span>
           </button>
@@ -238,10 +238,10 @@ export default function StepItems({
           <button
             type="button"
             onClick={() => setMattressesToggled(true)}
-            className="w-full border-[1.5px] border-dashed border-forest bg-mintlight/50 px-6 py-4 text-left transition-colors hover:bg-mintlight sm:w-auto sm:min-w-[340px]"
+            className="w-full border-[1.5px] border-primary bg-primary px-6 py-4 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_14px_28px_-12px_rgb(30_30_30/0.4)] sm:w-auto sm:min-w-[340px]"
           >
-            <span className="block text-lg font-extrabold text-forest">+ Add a mattress</span>
-            <span className="mt-0.5 block text-sm text-charcoal/60">
+            <span className="block text-lg font-extrabold text-primary-foreground">+ Add a mattress</span>
+            <span className="mt-0.5 block text-sm text-primary-foreground/85">
               From {money(RATES.mattress.base.single)} — Single to King, priced by size
             </span>
           </button>
