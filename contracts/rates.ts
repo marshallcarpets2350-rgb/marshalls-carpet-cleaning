@@ -2052,7 +2052,11 @@ export const TIME_MODEL = {
   // overshot his real times and was burning 4 slots on 2-hour jobs).
   // Trimmed 5% (120→114) on 10 Nov 2026 at the operator's request — the
   // 15-min rounding absorbs it on small jobs; 4-bed+ jobs drop 15–30 min.
-  averageHouseMinutes: 114,
+  // Trimmed a further 15% (114→97) on 17 Dec 2026 at the operator's request —
+  // "tighten by 15% and we can test that out". Actuals were running ~30–36%
+  // of estimates (Ellen 225→80, Dimity 135→40); this is the cautious first
+  // step, not the full 25% proposed. Watch bookings for cramming.
+  averageHouseMinutes: 97,
   arriveSetupMinutes: 20, // machine out, hoses run, pre-spray bottles filled
   packUpMinutes: 15, // pack down and load up
   // Per-room minutes for a Standard clean, split into pre-spray + clean pass.
