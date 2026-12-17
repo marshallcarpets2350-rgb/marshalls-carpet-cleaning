@@ -1036,9 +1036,12 @@ function msUntilNext6amSydney(): number {
  * today's check was missed (e.g. a redeploy after 6 AM).
  */
 export function schedulePriceWatch(): void {
+  // 17 Dec 2026 (owner call: "get rid of special price watch for electrodry"):
+  // the Electrodry specials check and its daily emails are OFF. Only BFYB is
+  // watched now. The comparison panel hides Electrodry automatically once the
+  // last verified model passes the 48-hour freshness window.
   const runBoth = () => {
     void runPriceWatch().catch((err) => console.error("Price watch failed:", err));
-    void runElectroWatch().catch((err) => console.error("Electrodry watch failed:", err));
   };
   if (!hasTodaysEvidence()) runBoth();
   const firstIn = msUntilNext6amSydney();
