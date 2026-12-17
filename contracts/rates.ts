@@ -174,16 +174,18 @@ export const BUSINESS = {
  *  and expensive cleans undercut them hardest while we build the name.
  *  18 Nov 2026 (owner calls): tried 15% for a few hours, went to a full 20%
  *  under to win bookings, then settled back on 15% under the same evening —
- *  his final call ("15% cheaper for carpet jobs, everything else stays"). */
+ *  his final call ("15% cheaper for carpet jobs, everything else stays").
+ *  17 Dec 2026 (owner call): "move carpets to 10% under not 15%" — margin
+ *  tightened now the name is built; 10% still beats every BFYB quote. */
 // Launch strategy (first 6 months): every quote stays at least this far
 // under BFYB's live price for the same job. Re-checked daily by priceWatch.
-export const BFYB_UNDERCUT_PERCENT = 15;
-// Size taper (19 Nov 2026, owner call): big jobs don't need the full 15%
+export const BFYB_UNDERCUT_PERCENT = 10;
+// Size taper (19 Nov 2026, owner call): big jobs don't need the full
 // giveaway to win, and that's where the real dollars leak. The beat stays at
-// 15% up to their $500, then eases 1.5 points per $100 over — 13.5% at $600,
-// 12% at $700, 10.5% at $800 — floored at 7.5% (their $1,000+, so we never
-// drift to parity and break the promise). priceWatch checks the SAME curve,
-// so big reference jobs don't false-alarm the margin emails.
+// 10% up to their $500, then eases 1.5 points per $100 over — 8.5% at $600,
+// floored at 7.5% from their ~$667 up (so we never drift to parity and break
+// the promise). priceWatch checks the SAME curve, so big reference jobs
+// don't false-alarm the margin emails.
 export const BFYB_UNDERCUT_TAPER_FROM = 500; // their comparable total where the taper starts
 export const BFYB_UNDERCUT_TAPER_STEP = 1.5; // points off per $100 over
 export const BFYB_UNDERCUT_MIN_PERCENT = 7.5; // floor — never beat by less than this
@@ -1518,9 +1520,10 @@ export function computeQuote(input: QuoteInput, rates: Rates = DEFAULT_RATES, bf
   // required margin under what BFYB charge for the same thing — never
   // swallowed whole (the 7 Nov 2026 bug: 100m² + pet stains + enzyme
   // totalled $424 with or without the $39 enzyme). The required margin
-  // TAPERS with job size (bfybUndercutPercent — same 19 Nov owner call):
-  // 15% under up to their $500, easing 1.5 points per $100 over, floored at
-  // 7.5%. Mattresses and rugs stay out (BFYB publish no rate for them);
+  // TAPERS with job size (bfybUndercutPercent — 10% base since 17 Dec 2026,
+  // owner call): 10% under up to their $500, easing 1.5 points per $100
+  // over, floored at 7.5%. Mattresses and rugs stay out (BFYB publish no
+  // rate for them);
   // travel stays out of both sides.
   const bfybTotal = isEmpty ? null : bfybComparableTotal(input, bfybModel);
   let undercutDiscount = 0;
