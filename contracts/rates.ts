@@ -52,7 +52,7 @@ export const RATES = {
     // under at every count — mirroring the flight can. Scales with the
     // clean-level multiplier (deep 66×1.1 = $72.60 vs their 78×1.3 = $101.40
     // — still 28% under).
-    stairsPerFlight: 73,
+    stairsPerFlight: 70,
   },
   minimumCharge: 180, // 4 Dec 2026: $150 → $180 with the 10% GST-prep rise (owner call). BFYB's minimum callout is $289
   lounge: {
@@ -188,7 +188,7 @@ export const BFYB_UNDERCUT_PERCENT = 10;
 // don't false-alarm the margin emails.
 export const BFYB_UNDERCUT_TAPER_FROM = 500; // their comparable total where the taper starts
 export const BFYB_UNDERCUT_TAPER_STEP = 1.5; // points off per $100 over
-export const BFYB_UNDERCUT_MIN_PERCENT = 7.5; // floor — never beat by less than this
+export const BFYB_UNDERCUT_MIN_PERCENT = 5; // floor — never beat by less than this
 export function bfybUndercutPercent(theirTotal: number): number {
   if (theirTotal <= BFYB_UNDERCUT_TAPER_FROM) return BFYB_UNDERCUT_PERCENT;
   const over = (theirTotal - BFYB_UNDERCUT_TAPER_FROM) / 100;
@@ -393,23 +393,23 @@ export const ELECTRO_VERIFY_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 // stay flat — verified from their site 12 Nov) also publishes labour bands
 // ($120 weekday / $168 after-hours / $199 Sat / $229 Sun per tech), travel
 // ($1.30/km + $84/hr tech time from Armidale) and admin ($77) / insurer
-// report ($264) fees. Ours run 15% under each (owner call 18 Nov, briefly
-// 20% on 29 Nov then back to 15% same night: "their shape, better and more
-// profitable" — the flat extraction callout carries the bundle comparison
-// now, so labour is a straight 15% under their hourly again).
-export const FLOOD_UNDERCUT_PERCENT = 15;
+// report ($264) fees. Ours run 10% under each (12 Dec 2026 owner call,
+// Benji: flood rates rescaled to 90% of BFYB). The flat extraction callout
+// carries the bundle comparison now, so labour is a straight 10% under
+// their hourly.
+export const FLOOD_UNDERCUT_PERCENT = 10;
 
 export const FLOOD_RATES = {
-  inspection: 154, // floor(182 × 0.85) — moisture readings, photos, insurer-ready scope
-  labourPerHour: 102, // floor(120 × 0.85) — Mon–Fri standard hours, per technician
-  labourAfterHours: 142, // floor(168 × 0.85) — Mon–Fri 7 PM – 7 AM, per technician
-  labourSaturday: 169, // floor(199 × 0.85) — Saturday, all day, per technician
-  labourSunday: 194, // floor(229 × 0.85) — Sunday, all day, per technician
+  inspection: 164, // round(182 × 0.90) — moisture readings, photos, insurer-ready scope
+  labourPerHour: 108, // 120 × 0.90 — Mon–Fri standard hours, per technician
+  labourAfterHours: 151, // round(168 × 0.90) — Mon–Fri 7 PM – 7 AM, per technician
+  labourSaturday: 179, // round(199 × 0.90) — Saturday, all day, per technician
+  labourSunday: 206, // round(229 × 0.90) — Sunday, all day, per technician
   // 29 Nov 2026 (owner call): first-attendance extraction priced like BFYB's
-  // $409 flat 2-tech 2-hour callout, 15% under. Covers the arrival, set-up
+  // $409 flat 2-tech 2-hour callout, 10% under. Covers the arrival, set-up
   // and the main suck-out; hours beyond the first 2 bill on the labour
   // bands above.
-  extractionCallout: 347, // floor(409 × 0.85) — initial extraction, up to 2 techs × 2h
+  extractionCallout: 368, // round(409 × 0.90) — initial extraction, up to 2 techs × 2h
   // 27 Nov 2026 (owner call): flat $45/fan/day, $1 under Hubbed Hire
   // Armidale ($46) — the actual local hire option, and the rate Benji pays
   // when he has to hire extra fans himself (so $34 was hiring out at a LOSS).
@@ -426,16 +426,16 @@ export const FLOOD_RATES = {
   // minimum callout hitting every single visit; ours is cheaper AND
   // profitable for a moisture-reading run.
   visitMinimum: 150, // per logged return visit, minimum
-  travelPerKm: 1.1, // 1.30 × 0.85 — distance from Armidale, insurer-itemised
-  travelTechPerHour: 71, // floor(84 × 0.85) — technician time on the road
-  adminFee: 65, // floor(77 × 0.85) — administration & job coordination
-  reportFee: 224, // floor(264 × 0.85) — written insurer report
+  travelPerKm: 1.17, // 1.30 × 0.90 — distance from Armidale, insurer-itemised
+  travelTechPerHour: 76, // round(84 × 0.90) — technician time on the road
+  adminFee: 69, // round(77 × 0.90) — administration & job coordination
+  reportFee: 238, // round(264 × 0.90) — written insurer report
   // After-flood recovery clean (added 15 Nov 2026). BFYB treat the return
   // visit as a fresh booking — their $289 minimum callout hits AGAIN, so a
   // hallway clean + antimicrobial costs their customer another $289+.
   // Ours rides on the same job at the standard carpet rate, no second callout.
   returnCleanPerM2: 4, // per m² of soaked carpet cleaned on the return visit
-  antimicroPerArea: 33, // floor(39 × 0.85) — anti-microbial treatment, per area
+  antimicroPerArea: 35, // round(39 × 0.90) — anti-microbial treatment, per area
   // 29 Nov 2026 (owner calls: "the use of the suction machine after the
   // initial visit also gets charged", then "re suck should be 150"). Flat
   // fee per return visit where the machine pulled more water — covers
