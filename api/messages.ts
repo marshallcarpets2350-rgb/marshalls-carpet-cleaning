@@ -248,8 +248,9 @@ const HOT_PINK = "#E91E63"; // bank transfer
 function howToPayBox(payUrl: string | null, total: number): string {
   const cardRow = payUrl
     ? `<div style="margin:2px 0 10px">
-      <div style="font-size:13px;font-weight:800;letter-spacing:1px;color:${HOT_GREEN}">CARD</div>
-      <div style="font-size:14px;line-height:1.5;margin-top:2px"><a href="${esc(payUrl)}" style="color:${HOT_GREEN};font-weight:bold">Pay ${money(total)} by card now →</a></div>
+      <div style="font-size:13px;font-weight:800;letter-spacing:1px;color:${HOT_GREEN}">CARD — QUICKEST FOR YOU, EASIEST TO MATCH</div>
+      <div style="margin-top:4px"><a href="${esc(payUrl)}" style="display:inline-block;background:${HOT_GREEN};color:#ffffff;padding:11px 18px;border-radius:8px;font-weight:bold;text-decoration:none;font-size:15px">Pay ${money(total)} by card now</a></div>
+      <div style="font-size:12.5px;line-height:1.5;color:${BRAND.grey};margin-top:6px">Takes a minute on your phone — and it matches itself to your invoice automatically, no reference needed.</div>
     </div>`
     : "";
   return `<div style="border:1.5px solid ${BRAND.blue};border-radius:8px;padding:14px 16px;margin:0 0 18px">
@@ -262,6 +263,7 @@ function howToPayBox(payUrl: string | null, total: number): string {
     <div style="margin:2px 0">
       <div style="font-size:13px;font-weight:800;letter-spacing:1px;color:${HOT_PINK}">BANK TRANSFER</div>
       <div style="font-size:14px;line-height:1.5;margin-top:2px">${BUSINESS.bankBsb ? `BSB ${esc(BUSINESS.bankBsb)} · account ${esc(BUSINESS.bankAccount)} (${esc(BUSINESS.bankName)})` : `call ${esc(BUSINESS.phone)} and we'll sort it`}</div>
+      <div style="font-size:12.5px;line-height:1.5;color:${BRAND.grey};margin-top:6px">Paying by PayID or bank transfer? Please pop the red <strong>payment reference</strong> above in the transfer description — that's what matches your payment to this invoice automatically. Without it we can't tell who paid.</div>
     </div>
   </div>`;
 }
@@ -1513,7 +1515,7 @@ Now that the gear's done its job:
 
 HOW TO PAY
 ${payUrl ? `• Card: pay securely online — ${payUrl}\n` : ""}• PayID (instant bank transfer): ${BUSINESS.payId}
-${BUSINESS.bankBsb ? `• Bank transfer: BSB ${BUSINESS.bankBsb}, account ${BUSINESS.bankAccount} (${BUSINESS.bankName})\n` : ""}Put ${ref} in the payment description so it lands straight against your job.
+${BUSINESS.bankBsb ? `• Bank transfer: BSB ${BUSINESS.bankBsb}, account ${BUSINESS.bankAccount} (${BUSINESS.bankName})\n` : ""}IMPORTANT — put ${ref} in the payment description (it's the only thing that matches your payment to this invoice automatically — without it we can't tell who paid).
 
 No GST has been charged — not registered for GST.
 
@@ -1688,7 +1690,7 @@ ${madeOutLine}${woLine}• Total due: ${money(lead.total)} — 5-day terms${dueL
 
 HOW TO PAY
 ${cardBlock}• PayID (instant bank transfer): ${BUSINESS.payId}
-${bankBlock}Put ${ref} in the payment description so it lands straight against your job.
+${bankBlock}IMPORTANT — put ${ref} in the payment description (it's the only thing that matches your payment to this invoice automatically — without it we can't tell who paid).
 
 No GST has been charged — not registered for GST.
 ${reviewBlock}
@@ -1760,7 +1762,7 @@ export function invoiceEmailHtml(lead: LeadRow, payUrl: string | null, reviewUrl
   <div style="border:1.5px solid #B91C1C;border-left:6px solid #B91C1C;border-radius:8px;background:#FEF2F2;padding:14px 16px;margin:0 0 18px">
     <div style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#B91C1C">PAYMENT REFERENCE — PUT THIS IN THE PAYMENT DESCRIPTION</div>
     <div style="font-size:26px;font-weight:800;color:#B91C1C;text-decoration:underline;margin-top:4px">${esc(ref)}</div>
-    <div style="font-size:13px;line-height:1.5;color:${BRAND.charcoal};margin-top:6px">So your payment lands straight against your job, no matter how you pay.</div>
+    <div style="font-size:13px;line-height:1.5;color:${BRAND.charcoal};margin-top:6px">Without this in the transfer description, your bank sends the money with no name on it — we genuinely can't tell it was you, and it sits unmatched. Card payments match themselves automatically.</div>
   </div>
 
   ${howToPayBox(payUrl, lead.total)}
@@ -1804,7 +1806,7 @@ export function jobCompleteEmail(
 
   const moneyBlock = paid
     ? `\nRECEIPT ${ref}\n• Total: ${money(lead.total)} — ${payment}\n• ${receiptAttached ? "Your receipt is attached as a PDF — keep it for your records (handy if a real estate or property manager needs proof of the clean)." : "Your receipt was emailed to you when you paid — sing out if you'd like another copy."}\n`
-    : `\nINVOICE ${ref}\n• Total due: ${money(lead.total)} — 5-day terms${dueLabel ? ` (due ${dueLabel})` : ""}\n• Your invoice is attached as a PDF.\n\nHOW TO PAY\n${payUrl ? `• Card: pay securely online — ${payUrl}\n` : ""}• PayID (instant bank transfer): ${BUSINESS.payId}\n${BUSINESS.bankBsb ? `• Bank transfer: BSB ${BUSINESS.bankBsb}, account ${BUSINESS.bankAccount} (${BUSINESS.bankName})\n` : ""}Put ${ref} in the payment description so it lands straight against your job.\n`;
+    : `\nINVOICE ${ref}\n• Total due: ${money(lead.total)} — 5-day terms${dueLabel ? ` (due ${dueLabel})` : ""}\n• Your invoice is attached as a PDF.\n\nHOW TO PAY\n${payUrl ? `• Card: pay securely online — ${payUrl}\n` : ""}• PayID (instant bank transfer): ${BUSINESS.payId}\n${BUSINESS.bankBsb ? `• Bank transfer: BSB ${BUSINESS.bankBsb}, account ${BUSINESS.bankAccount} (${BUSINESS.bankName})\n` : ""}IMPORTANT — put ${ref} in the payment description (it's the only thing that matches your payment to this invoice automatically — without it we can't tell who paid).\n`;
   const careBlock = carpet
     ? `\nA couple of quick care notes:\n• Try to keep feet off the carpet for the first couple of hours — with the windows cracked or fans on it's usually dry within 2–6 hours.\n• Furniture can go back once the carpet's dry to the touch.\n`
     : "";
@@ -1875,7 +1877,7 @@ export function jobCompleteEmailHtml(
   <div style="border:1.5px solid #B91C1C;border-left:6px solid #B91C1C;border-radius:8px;background:#FEF2F2;padding:14px 16px;margin:0 0 18px">
     <div style="font-size:11px;font-weight:bold;letter-spacing:1px;color:#B91C1C">PAYMENT REFERENCE — PUT THIS IN THE PAYMENT DESCRIPTION</div>
     <div style="font-size:26px;font-weight:800;color:#B91C1C;text-decoration:underline;margin-top:4px">${esc(ref)}</div>
-    <div style="font-size:13px;line-height:1.5;color:${BRAND.charcoal};margin-top:6px">So your payment lands straight against your job, no matter how you pay.</div>
+    <div style="font-size:13px;line-height:1.5;color:${BRAND.charcoal};margin-top:6px">Without this in the transfer description, your bank sends the money with no name on it — we genuinely can't tell it was you, and it sits unmatched. Card payments match themselves automatically.</div>
   </div>
   ${howToPayBox(payUrl, lead.total)}`;
 
