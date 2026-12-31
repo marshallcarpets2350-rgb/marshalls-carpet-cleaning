@@ -593,7 +593,8 @@ export async function runPriceWatch(): Promise<PriceWatchReport> {
         const ours = computeQuote(q, liveRates, effectiveModel).cleaningTotal;
         const theirs = liveBfybTotal(carpet, rooms, level, []);
         // Same tapered promise the live quote engine enforces (19 Nov 2026;
-        // base 15%→10% 17 Dec 2026, owner call): 10% under up to their $500,
+        // base 15%→10% 17 Dec 2026, back to 15% 31 Dec 2026, owner calls):
+        // 15% under up to their $500,
         // easing 1.5 points per $100 over, floored at 7.5% — so big-job
         // variations don't false-alarm.
         const need = bfybUndercutPercent(theirs);

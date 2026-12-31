@@ -23,6 +23,7 @@ export const ROOMS = [
   // Stairs price PER FLIGHT of up to 16 steps (owner call 2 Dec 2026 — "we
   // aren't making enough on stairs"; moved $66→$73 with the 5 Dec GST-prep
   // rise, then $70 with the 12 Dec 2026 whole-system move to 10% under
+  // (back to 15% under 31 Dec 2026 — stairs stay $70 per flight)
   // BFYB's $78/flight shape). Steps no longer count toward the m² (m2: 0) — the quote
   // engine prices them as their own "Stairs" line from roomCounts, because
   // per-step-at-carpet-rate left 17–31-step jobs up to 57% under theirs.
